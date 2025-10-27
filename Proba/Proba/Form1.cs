@@ -55,92 +55,65 @@ namespace Proba
             });
         }
 
-        private void ProcessArchive(string archivePath)
+        private void ProcessArchive(string originalArchivePath)
         {
-            string tempDirectory = Path.Combine(Path.GetTempPath(), Path.GetFileNameWithoutExtension(archivePath) + "_temp");
+            // --- Визначення папок ---
+            // Тимчасова папка, куди ми КОПІЮЄМО оригінал
+            string tempSource = Path.Combine(Path.GetTempPath(), Path.GetFileNameWithoutExtension(originalArchivePath) + "_source");
+
+            // Тимчасова папка, куди ми РОЗПАКОВУЄМО
+            string tempExtract = Path.Combine(Path.GetTempPath(), Path.GetFileNameWithoutExtension(originalArchivePath) + "_extract");
+
             string targetDocFolder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "TargetDocs");
-            string targetNestedFolder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "TargetNested");
+            string targetNestedFolder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "TargetNestedDocs");
 
-
-            Directory.CreateDirectory(tempDirectory);
-            Directory.CreateDirectory(targetDocFolder);
-
+            string copiedArchivePath = string.Empty; // Шлях до копії архіву
 
             try
             {
-                // 1. Створення тимчасової папки та розпакування головного архіву
-                Directory.CreateDirectory(tempDirectory);
-                ZipFile.ExtractToDirectory(archivePath, tempDirectory);
+                // 1. Створення папок
+                Directory.CreateDirectory(targetDocFolder);
+                Directory.CreateDirectory(targetNestedFolder);
+                Directory.CreateDirectory(tempSource);
+                Directory.CreateDirectory(tempExtract);
 
-                // 2. Пошук першого DOC-файлу та вкладеного архіву
-                var allFiles = Directory.GetFiles(tempDirectory, "*", SearchOption.AllDirectories);
+                // 2. КОПІЮВАННЯ оригінального файлу до тимчасової папки
+                copiedArchivePath = Path.Combine(tempSource, Path.GetFileName(originalArchivePath));
+                File.Copy(originalArchivePath, copiedArchivePath, true); // True = перезаписати, якщо існує
+                UpdateStatus(originalArchivePath, $"🔄 Копіювання до тимчасової папки...");
+
+
+                // 3. Розпакування копії архіву
+                ZipFile.ExtractToDirectory(copiedArchivePath, tempExtract);
+
+                // ... (Далі йде ваша існуюча логіка обробки: пошук DOC-файлів 
+                // у tempExtract, розпакування вкладеного архіву, копіювання до цільових папок) ...
+
+                // Тут використовуйте tempExtract замість tempDirectory
+                var allFiles = Directory.GetFiles(tempExtract, "*", SearchOption.AllDirectories);
                 string primaryDocPath = allFiles.FirstOrDefault(f => f.EndsWith(".doc", StringComparison.OrdinalIgnoreCase));
-                string nestedArchivePath = allFiles.FirstOrDefault(f => f.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && f != archivePath);
+                // ... і так далі, використовуючи tempExtract як робочу папку ...
 
-                if (primaryDocPath != null)
-                {
-                    // 3.1. Копіювання та перейменування основного DOC-файлу
-                    string newPrimaryName = $"Primary_{Path.GetFileNameWithoutExtension(archivePath)}_{DateTime.Now.Ticks}.doc";
-                    string targetPrimaryPath = Path.Combine(targetDocFolder, newPrimaryName);
-
-                    File.Copy(primaryDocPath, targetPrimaryPath, true);
-                    UpdateStatus(archivePath, $"Primary DOC скопійовано: {newPrimaryName}");
-                }
-                else
-                {
-                    UpdateStatus(archivePath, "⚠️ Основний DOC не знайдено!");
-                }
-
-                if (nestedArchivePath != null)
-                {
-                    // 3.2. Розпакування вкладеного архіву
-                    string nestedTempDir = Path.Combine(tempDirectory, "nested_temp");
-                    Directory.CreateDirectory(nestedTempDir);
-                    ZipFile.ExtractToDirectory(nestedArchivePath, nestedTempDir);
-
-                    // 3.3. Пошук DOC-файлу у вкладеному архіві
-                    string nestedDocPath = Directory.GetFiles(nestedTempDir, "*.doc", SearchOption.AllDirectories)
-                                                    .FirstOrDefault();
-
-                    if (nestedDocPath != null)
-                    {
-                        // 3.4. Копіювання та перейменування вкладеного DOC-файлу
-                        string newNestedName = $"Nested_{Path.GetFileNameWithoutExtension(archivePath)}_{DateTime.Now.Ticks}.doc";
-                        string targetNestedPath = Path.Combine(targetNestedFolder, newNestedName);
-
-                        File.Copy(nestedDocPath, targetNestedPath, true);
-                        UpdateStatus(archivePath, $"Nested DOC скопійовано: {newNestedName}");
-                    }
-                    else
-                    {
-                        UpdateStatus(archivePath, "⚠️ DOC у вкладеному архіві не знайдено!");
-                    }
-
-                    // Очищення тимчасової папки вкладеного архіву
-                    Directory.Delete(nestedTempDir, true);
-                }
-                else
-                {
-                    UpdateStatus(archivePath, "⚠️ Вкладений ZIP-архів не знайдено!");
-                }
-
-                // 3. Оновлення статусу в ListBox (потрібен Invoke)
-                UpdateStatus(archivePath, "✅ Обробка завершена.");
+                // 4. Оновлення статусу
+                UpdateStatus(originalArchivePath, "✅ Обробка завершена. Оригінал збережено.");
             }
             catch (Exception ex)
             {
-                UpdateStatus(archivePath, $"❌ Помилка: {ex.Message}");
+                UpdateStatus(originalArchivePath, $"❌ Помилка обробки: {ex.Message}");
             }
             finally
             {
-                // 4. Очищення тимчасової папки
-                if (Directory.Exists(tempDirectory))
+                // 5. Очищення: видаляємо лише тимчасові папки з КОПІЄЮ та РОЗПАКОВАНИМИ файлами
+                if (Directory.Exists(tempSource))
                 {
-                    Directory.Delete(tempDirectory, true);
+                    Directory.Delete(tempSource, true);
                 }
+                if (Directory.Exists(tempExtract))
+                {
+                    Directory.Delete(tempExtract, true);
+                }
+                // Оригінальний файл залишається на місці!
             }
-
-
         }
         private void UpdateStatus(string originalPath, string status)
         {

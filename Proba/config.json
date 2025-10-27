@@ -1,0 +1,33 @@
+{
+  "RootStoragePath": "C:\\Storage_Telegrams",
+  "Organizations": [
+    {
+      "Name": "82 обз",
+      "OrganizationKeywords": [ "82 обз", "1840", "А1122", "82обз" ],
+      "SubFolderRules": [
+        {
+          "FolderName": "ТФД",
+          "ContentKeywords": ["ТФД"]
+        },
+        {
+          "FolderName": "Супровід",
+          "ContentKeywords": [ "супровідного", "супровідному", "ПАНЦИР", "DVD" ]
+        }
+      ]
+    },
+    {
+      "Name": "94 обп",
+      "OrganizationKeywords": [ "94 обп", "4979", "94обп" ],
+      "SubFolderRules": [
+        {
+          "FolderName": "ТФД",
+          "ContentKeywords": [ "ТФД" ]
+        },
+        {
+          "FolderName": "Супровід",
+          "ContentKeywords": [ "супровідного", "супровідному", "ПАНЦИР", "DVD" ]
+        }
+      ]
+    }
+  ]
+}
