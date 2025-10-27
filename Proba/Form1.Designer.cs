@@ -59,6 +59,7 @@
             this.btnSelectFolder.TabIndex = 2;
             this.btnSelectFolder.Text = "button1";
             this.btnSelectFolder.UseVisualStyleBackColor = true;
+            this.btnSelectFolder.Click += new System.EventHandler(this.btnSelectFolder_Click);
             // 
             // lvFiles
             // 

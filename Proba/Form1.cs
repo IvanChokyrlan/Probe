@@ -2,125 +2,129 @@
 using System.IO;
 using System.Windows.Forms;
 using System.Threading.Tasks;
+using System.Linq;
 
 namespace Proba
 {
     public partial class Form1 : Form
     {
-        private FileSystemWatcher _watcher;
+        // Припускаємо, що у вас є елементи: 
+        // txtTargetFolder (TextBox)
+        // lvFiles (ListView, для Drag & Drop)
+        // lvLog (ListView, для логування)
+
         private readonly FileProcessor _processor;
-        private readonly object _lock = new object(); // Для синхронізації доступу до процесора
+        private readonly object _lock = new object();
 
         public Form1()
         {
             InitializeComponent();
-            _processor = new FileProcessor();
+            try
+            {
+                _processor = new FileProcessor();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Критична помилка ініціалізації: {ex.Message}. Перевірте config.json.", "Помилка", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
 
-            // Налаштування ListView для логу
-            lvLog.View = View.Details;
-            lvLog.Columns.Add("Час", 100);
-            lvLog.Columns.Add("Повідомлення", 500);
+            // Налаштування DragDrop для lvFiles
+            lvFiles.AllowDrop = true;
+            lvFiles.DragEnter += lvFiles_DragEnter;
+            lvFiles.DragDrop += lvFiles_DragDrop;
 
-            LogMessage("Система ініціалізована. Виберіть вхідну папку.");
+            // Налаштування lvLog 
+            if (lvLog != null)
+            {
+                lvLog.View = View.Details;
+                lvLog.Columns.Add("Час", 100);
+                lvLog.Columns.Add("Повідомлення", 500);
+            }
+
+            LogMessage("Система ініціалізована. Готова до прийому архівів.");
         }
 
         private void LogMessage(string message)
         {
-            if (lvLog.InvokeRequired)
+            // Безпечний виклик з різних потоків для оновлення логу
+            if (lvLog != null && lvLog.InvokeRequired)
             {
                 lvLog.Invoke(new Action(() => LogMessage(message)));
                 return;
             }
 
-            ListViewItem item = new ListViewItem(DateTime.Now.ToString("HH:mm:ss"));
-            item.SubItems.Add(message);
-            lvLog.Items.Insert(0, item);
+            if (lvLog != null)
+            {
+                ListViewItem item = new ListViewItem(DateTime.Now.ToString("HH:mm:ss"));
+                item.SubItems.Add(message);
+                lvLog.Items.Insert(0, item);
+            }
         }
 
-        private void btnSelectInputFolder_Click(object sender, EventArgs e)
+        private void btnSelectFolder_Click(object sender, EventArgs e)
         {
             using (var fbd = new FolderBrowserDialog())
             {
                 if (fbd.ShowDialog() == DialogResult.OK && !string.IsNullOrWhiteSpace(fbd.SelectedPath))
                 {
-                    txtInputFolder.Text = fbd.SelectedPath;
-                    SetupWatcher(fbd.SelectedPath);
-                    LogMessage($"Встановлено моніторинг папки: {fbd.SelectedPath}");
+                    txtTargetFolder.Text = fbd.SelectedPath;
+                    LogMessage($"Цільова папка встановлена: {fbd.SelectedPath}");
                 }
             }
         }
 
-        private void SetupWatcher(string path)
+        // =================================================================
+        // DRAG & DROP ЛОГІКА
+        // =================================================================
+
+        private void lvFiles_DragEnter(object sender, DragEventArgs e)
         {
-            if (_watcher != null)
+            if (e.Data.GetDataPresent(DataFormats.FileDrop))
             {
-                _watcher.EnableRaisingEvents = false;
-                _watcher.Dispose();
+                e.Effect = DragDropEffects.Copy;
+                return;
             }
-
-            if (!Directory.Exists(path)) return;
-
-            _watcher = new FileSystemWatcher(path, "*.zip") // Моніторинг тільки архівів
-            {
-                NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite,
-                EnableRaisingEvents = true
-            };
-
-            // Обробляємо лише подію створення файлу
-            _watcher.Created += OnFileCreated;
-            LogMessage("Спостерігач запущено.");
+            e.Effect = DragDropEffects.None;
         }
 
-        // Обробник, який запускає сортування у фоновому потоці
-        private async void OnFileCreated(object sender, FileSystemEventArgs e)
+        private async void lvFiles_DragDrop(object sender, DragEventArgs e)
         {
-            string filePath = e.FullPath;
-            // Короткий час очікування, щоб переконатися, що файл повністю записаний
-            await Task.Delay(500);
+            string[] files = (string[])e.Data.GetData(DataFormats.FileDrop);
+            string targetFolder = txtTargetFolder.Text;
 
-            // Перевіряємо, чи файл існує і чи не зайнятий іншим процесом
-            if (!File.Exists(filePath) || IsFileLocked(filePath))
+            if (string.IsNullOrWhiteSpace(targetFolder) || !Directory.Exists(targetFolder))
             {
-                await Task.Delay(500);
-                if (IsFileLocked(filePath))
+                MessageBox.Show("Будь ласка, спочатку виберіть ЦІЛЬОВУ папку!", "Помилка", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            foreach (string archivePath in files.Where(f => !File.GetAttributes(f).HasFlag(FileAttributes.Directory)))
+            {
+                if (!archivePath.ToLower().EndsWith(".zip") && !archivePath.ToLower().EndsWith(".rar"))
                 {
-                    LogMessage($"Пропуск: Файл {Path.GetFileName(filePath)} зайнятий іншим процесом.");
-                    return;
+                    LogMessage($"Попередження: Пропущено '{Path.GetFileName(archivePath)}' - не схоже на архів ZIP/RAR.");
+                    continue;
                 }
-            }
 
-            LogMessage($"Отримано новий файл: {Path.GetFileName(filePath)}");
+                LogMessage($"Початок обробки архіву: {Path.GetFileName(archivePath)}");
 
-            // Використовуємо lock, щоб уникнути одночасної обробки кількох телеграм
-            lock (_lock)
-            {
-                // Запуск процесу обробки
-                string resultMessage = _processor.ProcessIncomingFile(filePath);
-                LogMessage(resultMessage);
-            }
-        }
-
-        // Допоміжний метод для перевірки, чи файл зайнятий
-        private bool IsFileLocked(string path)
-        {
-            try
-            {
-                using (FileStream stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None))
+                await Task.Run(() =>
                 {
-                    stream.Close();
-                }
+                    // Блокування, щоб уникнути конфліктів ресурсів при одночасній обробці архівів
+                    lock (_lock)
+                    {
+                        try
+                        {
+                            string resultMessage = _processor.ProcessIncomingFile(archivePath, targetFolder);
+                            LogMessage(resultMessage);
+                        }
+                        catch (Exception ex)
+                        {
+                            LogMessage($"КРИТИЧНА ПОМИЛКА під час обробки: {ex.Message}");
+                        }
+                    }
+                });
             }
-            catch (IOException)
-            {
-                return true; // Файл зайнятий
-            }
-            return false; // Файл вільний
-        }
-
-        protected override void OnClosed(EventArgs e)
-        {
-            _watcher?.Dispose();
-            base.OnClosed(e);
         }
     }
 }

@@ -1,20 +1,18 @@
-﻿using Newtonsoft.Json;
-using OfficeOpenXml;
-using System;
-using System.Collections.Generic;
+﻿using OfficeOpenXml;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text;
-using System.Threading.Tasks;
+using Newtonsoft.Json;
+using System;
+using System.Collections.Generic;
+using DocumentFormat.OpenXml.Packaging;
+using DocumentFormat.OpenXml.Wordprocessing;
+using System.Text.RegularExpressions; // Додано для нормалізації тексту
 
-
-// Класи для десеріалізації JSON
-public class RootConfig
-{
-    public string RootStoragePath { get; set; }
-    public List<OrganizationRule> Organizations { get; set; }
-}
+// =================================================================
+// КЛАСИ КОНФІГУРАЦІЇ
+// =================================================================
 
 public class OrganizationRule
 {
@@ -29,15 +27,19 @@ public class SubFolderRule
     public List<string> ContentKeywords { get; set; }
 }
 
+// =================================================================
+// ОСНОВНИЙ ПРОЦЕСОР ФАЙЛІВ
+// =================================================================
 
 public class FileProcessor
 {
-    private RootConfig _config;
-    private const string UNRECOGNIZED_FOLDER = "Нерозпізнано";
+    private List<OrganizationRule> _organizationRules;
+    private const string UNRECOGNIZED_ORG_NAME = "Невідома_Організація";
+    private const string OTHER_FOLDER = "Інше";
 
     public FileProcessor()
     {
-        
+        // Для EPPlus 4.5.3.8 код ліцензування не потрібен.
         LoadConfiguration();
     }
 
@@ -45,8 +47,10 @@ public class FileProcessor
     {
         try
         {
-            string json = File.ReadAllText("config.json");
-            _config = JsonConvert.DeserializeObject<RootConfig>(json);
+            string configPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "config.json");
+            string json = File.ReadAllText(configPath);
+            // Десеріалізація безпосередньо у список (відповідає структурі JSON)
+            _organizationRules = JsonConvert.DeserializeObject<List<OrganizationRule>>(json);
         }
         catch (Exception ex)
         {
@@ -55,27 +59,28 @@ public class FileProcessor
     }
 
     // =================================================================
-    // МЕТОДИ ВИЛУЧЕННЯ ТЕКСТУ
+    // ДОПОМІЖНІ МЕТОДИ
     // =================================================================
 
+    // Вилучає текстовий вміст, включаючи підтримку DOCX та нормалізацію
     private string GetFileTextContent(string filePath)
     {
         if (!File.Exists(filePath)) return string.Empty;
 
         string extension = Path.GetExtension(filePath).ToLower();
+        var sb = new StringBuilder();
 
         try
         {
             if (extension == ".txt" || extension == ".csv")
             {
-                return File.ReadAllText(filePath, Encoding.UTF8);
+                sb.Append(File.ReadAllText(filePath, Encoding.UTF8));
             }
             else if (extension == ".xlsx")
             {
-                // Читання тексту з Excel (потрібен EPPlus)
+                // Логіка читання Excel
                 using (var package = new ExcelPackage(new FileInfo(filePath)))
                 {
-                    var sb = new StringBuilder();
                     foreach (var worksheet in package.Workbook.Worksheets)
                     {
                         var dimension = worksheet.Dimension;
@@ -89,68 +94,160 @@ public class FileProcessor
                             }
                         }
                     }
-                    return sb.ToString();
                 }
             }
-            // TODO: Додати логіку для .docx, .pdf, якщо потрібно (вимагає інших бібліотек)
+            else if (extension == ".docx") // Підтримка DOCX
+            {
+                using (WordprocessingDocument wordDocument = WordprocessingDocument.Open(filePath, false))
+                {
+                    Body body = wordDocument.MainDocumentPart.Document.Body;
+                    if (body != null)
+                    {
+                        foreach (var paragraph in body.Descendants<Paragraph>())
+                        {
+                            sb.AppendLine(paragraph.InnerText);
+                        }
+                    }
+                }
+            }
 
-            return string.Empty; // Непідтримуваний тип файлу
+            // Якщо файл не підтримується, повернемо порожній рядок
+            if (sb.Length == 0) return string.Empty;
+
+            string rawContent = sb.ToString();
+
+            // --- НОРМАЛІЗАЦІЯ ТЕКСТУ для надійного пошуку ---
+            // Замінюємо всі послідовності пробілів/нових рядків на один пробіл
+            string normalizedContent = Regex.Replace(rawContent, @"\s+", " ");
+
+            // Переводимо в нижній регістр для пошуку
+            return normalizedContent.ToLower();
         }
         catch (Exception)
         {
-            // Ігноруємо помилки читання (наприклад, файл захищений паролем)
             return string.Empty;
         }
     }
 
-    // =================================================================
-    // РЕКУРСИВНЕ РОЗПАКУВАННЯ
-    // =================================================================
-
-    // Переміщує архів до tempFolder та рекурсивно розпаковує його
-    private void ExtractRecursively(string archivePath, string tempFolder)
+    // Рекурсивно розпаковує архіви у тимчасову папку
+    private void ExtractRecursively(string archivePath, string tempFolder, bool isPreCheck = false)
     {
         string fileName = Path.GetFileName(archivePath);
         string tempArchivePath = Path.Combine(tempFolder, fileName);
 
-        // Переміщуємо архів до тимчасової папки
-        File.Move(archivePath, tempArchivePath);
+        // --- ВИПРАВЛЕННЯ: Уникаємо File.Move під час попередньої перевірки ---
+        if (!isPreCheck && archivePath != tempArchivePath)
+        {
+            // Якщо це фінальне розпакування, переміщуємо архів
+            File.Move(archivePath, tempArchivePath);
+        }
+        else if (isPreCheck && archivePath != tempArchivePath)
+        {
+            // Якщо це попередня перевірка, архів повинен бути скопійований раніше
+        }
 
-        // Якщо це не ZIP, виходимо
         if (Path.GetExtension(tempArchivePath).ToLower() != ".zip")
         {
-            // TODO: Додати логіку для .rar, .7z, якщо потрібно (вимагає зовнішніх DLL)
             return;
         }
 
         try
         {
-            // Створюємо нову тимчасову підпапку для розпакованого вмісту
-            string extractPath = Path.Combine(tempFolder, Path.GetFileNameWithoutExtension(fileName));
+            string extractPath = Path.Combine(tempFolder, Path.GetFileNameWithoutExtension(fileName) + "_Extracted");
             Directory.CreateDirectory(extractPath);
 
-            // Розпаковуємо
             ZipFile.ExtractToDirectory(tempArchivePath, extractPath);
-            File.Delete(tempArchivePath); // Видаляємо архів після розпакування
+            if (!isPreCheck)
+                File.Delete(tempArchivePath); // Видаляємо архів лише після фінального розпакування
 
-            // Рекурсивно перевіряємо розпакований вміст на наявність нових архівів
+            // Рекурсивна перевірка та переміщення вмісту на верхній рівень
+            // ... (цей блок залишається без змін) ...
             foreach (var innerArchive in Directory.GetFiles(extractPath, "*.*", SearchOption.AllDirectories)
                                                   .Where(f => Path.GetExtension(f).ToLower() == ".zip"))
             {
-                // Переносимо внутрішній архів на верхній рівень тимчасової папки
-                // та обробляємо його
                 string tempInnerPath = Path.Combine(tempFolder, Path.GetFileName(innerArchive));
                 File.Move(innerArchive, tempInnerPath);
-                ExtractRecursively(tempInnerPath, tempFolder);
+                ExtractRecursively(tempInnerPath, tempFolder, isPreCheck); // Рекурсивний виклик
             }
-            // Після обробки рекурсивно видаляємо підпапку
+
+            // Переміщення розпакованих файлів на верхній рівень тимчасової папки
+            foreach (string file in Directory.GetFiles(extractPath, "*.*", SearchOption.AllDirectories))
+            {
+                string dest = Path.Combine(tempFolder, Path.GetFileName(file));
+                dest = GetUniqueFilePath(dest);
+                File.Move(file, dest);
+            }
+
             if (Directory.Exists(extractPath))
                 Directory.Delete(extractPath, true);
         }
         catch (Exception ex)
         {
             Console.WriteLine($"Помилка розпакування: {ex.Message}");
-            // Залишаємо архів у тимчасовій папці для подальшого аналізу
+        }
+    }
+
+    // Визначає унікальний шлях
+    private string GetUniqueFilePath(string baseFilePath)
+    {
+        // ... (метод GetUniqueFilePath залишається без змін) ...
+        string directory = Path.GetDirectoryName(baseFilePath);
+        string fileNameWithoutExt = Path.GetFileNameWithoutExtension(baseFilePath);
+        string extension = Path.GetExtension(baseFilePath);
+        string newFilePath = baseFilePath;
+        int count = 1;
+
+        while (File.Exists(newFilePath))
+        {
+            string uniqueName = $"{fileNameWithoutExt}_{count:D2}{extension}";
+            newFilePath = Path.Combine(directory, uniqueName);
+            count++;
+        }
+        return newFilePath;
+    }
+
+    // Визначає організацію, аналізуючи вміст архіву
+    private OrganizationRule GetOrganizationByArchiveContent(string incomingArchivePath)
+    {
+        string tempPreCheck = Path.Combine(Path.GetTempPath(), "PreCheck_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempPreCheck);
+
+        // ВИПРАВЛЕННЯ: Використовуємо File.Copy, щоб не видалити оригінал
+        string tempArchivePath = Path.Combine(tempPreCheck, Path.GetFileName(incomingArchivePath));
+        File.Copy(incomingArchivePath, tempArchivePath);
+
+        try
+        {
+            ExtractRecursively(tempArchivePath, tempPreCheck, isPreCheck: true); // Передаємо прапор перевірки
+
+            var filesToAnalyze = Directory.GetFiles(tempPreCheck, "*", SearchOption.TopDirectoryOnly)
+                                         .Where(f => Path.GetExtension(f).ToLower() != ".zip")
+                                         .OrderBy(f => new FileInfo(f).CreationTime)
+                                         .Take(3);
+
+            foreach (string filePath in filesToAnalyze)
+            {
+                string content = GetFileTextContent(filePath).ToLower();
+
+                foreach (var rule in _organizationRules)
+                {
+                    if (rule.OrganizationKeywords.Any(k => content.Contains(k.ToLower())))
+                    {
+                        return rule;
+                    }
+                }
+            }
+            return null;
+
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+        finally
+        {
+            if (Directory.Exists(tempPreCheck))
+                Directory.Delete(tempPreCheck, true);
         }
     }
 
@@ -158,48 +255,68 @@ public class FileProcessor
     // ОСНОВНИЙ МЕТОД ОБРОБКИ
     // =================================================================
 
-    public string ProcessIncomingFile(string incomingFilePath)
+    public string ProcessIncomingFile(string incomingArchivePath, string targetFolder)
     {
+        if (_organizationRules == null || !_organizationRules.Any()) return "Помилка: Немає правил сортування.";
+
+        // 0. Створюємо тимчасову папку для розпакування
         string tempFolder = Path.Combine(Path.GetTempPath(), "TeleSort_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempFolder);
 
+        // 1. Визначення організації
+        OrganizationRule matchedOrg = GetOrganizationByArchiveContent(incomingArchivePath);
+        string organizationKeyword = matchedOrg?.OrganizationKeywords.FirstOrDefault() ?? UNRECOGNIZED_ORG_NAME;
+
+        // 2. Переміщення та ПЕРЕЗАПИС самого архіву
+        string archiveExtension = Path.GetExtension(incomingArchivePath);
+        string newArchiveName = $"{organizationKeyword}_{Path.GetFileNameWithoutExtension(incomingArchivePath)}{archiveExtension}";
+        string finalArchivePath = Path.Combine(targetFolder, newArchiveName);
+
+        // ЛОГІКА ПЕРЕЗАПИСУ АРХІВУ
+        if (File.Exists(finalArchivePath))
+        {
+            try
+            {
+                File.Delete(finalArchivePath);
+            }
+            catch (Exception ex)
+            {
+                return $"Помилка: Не вдалося видалити старий архів '{Path.GetFileName(finalArchivePath)}' для перезапису: {ex.Message}";
+            }
+        }
+
+        // Переміщуємо вхідний архів до цільової папки
+        File.Move(incomingArchivePath, finalArchivePath);
+
+        // 3. Розпакування з фінального місця (використовуємо flag=false, оскільки це фінальне розпакування)
         try
         {
-            // 1. Декомпресія
-            ExtractRecursively(incomingFilePath, tempFolder);
+            ExtractRecursively(finalArchivePath, tempFolder, isPreCheck: false);
+        }
+        catch (Exception ex)
+        {
+            return $"Помилка розпакування архіву '{Path.GetFileName(finalArchivePath)}': {ex.Message}";
+        }
 
-            // Отримуємо всі розпаковані файли, крім можливих залишків архівів
-            var allFiles = Directory.GetFiles(tempFolder, "*", SearchOption.TopDirectoryOnly)
-                                    .Where(f => Path.GetExtension(f).ToLower() != ".zip").ToList();
+        // 4. Сортування файлів та Фінальне Перейменування
+        var allFiles = Directory.GetFiles(tempFolder, "*", SearchOption.TopDirectoryOnly)
+                                .Where(f => Path.GetExtension(f).ToLower() != ".zip").ToList();
 
-            if (!allFiles.Any())
+        if (!allFiles.Any())
+        {
+            // Видаляємо архів, якщо він порожній або містив лише інші архіви
+            File.Delete(finalArchivePath);
+            return $"Успішно оброблено. Архів '{Path.GetFileName(finalArchivePath)}' був порожнім і видалений.";
+        }
+
+        foreach (string sourceFile in allFiles)
+        {
+            string originalFileName = Path.GetFileName(sourceFile);
+            string finalSubFolder = OTHER_FOLDER;
+
+            try
             {
-                return "Помилка: Не знайдено файлів після розпакування.";
-            }
-
-            // 2. Класифікація Організації (аналізуємо всі файли для надійності)
-            OrganizationRule matchedOrg = null;
-
-            foreach (var file in allFiles.OrderBy(f => new FileInfo(f).CreationTime))
-            {
-                string content = GetFileTextContent(file).ToLower();
-                matchedOrg = _config.Organizations.FirstOrDefault(rule =>
-                    rule.OrganizationKeywords.Any(k => content.Contains(k.ToLower())));
-
-                if (matchedOrg != null) break; // Знайшли організацію
-            }
-
-            string organizationName = matchedOrg?.Name ?? UNRECOGNIZED_FOLDER;
-            string baseOrgPath = Path.Combine(_config.RootStoragePath, organizationName);
-            Directory.CreateDirectory(baseOrgPath);
-
-            // 3. Сортування за Типом Документа та Переміщення
-            foreach (string sourceFile in allFiles)
-            {
-                string fileName = Path.GetFileName(sourceFile);
-                string finalSubFolder = "Інше"; // Папка за замовчуванням
-
-                // Якщо організація визначена, застосовуємо правила підпапок
+                // Визначення Типу Документа (SubFolder)
                 if (matchedOrg != null)
                 {
                     string content = GetFileTextContent(sourceFile).ToLower();
@@ -214,28 +331,31 @@ public class FileProcessor
                     }
                 }
 
-                // Формуємо кінцевий шлях
-                string destinationFolder = Path.Combine(baseOrgPath, finalSubFolder);
+                // Формування кінцевого шляху
+                string destinationFolder = Path.Combine(targetFolder, finalSubFolder);
                 Directory.CreateDirectory(destinationFolder);
-                string destinationPath = Path.Combine(destinationFolder, fileName);
 
-                // Переміщення
-                File.Move(sourceFile, destinationPath);
+                // Формат перейменування: Тип_Документа_Назва_Організації_Оригінальна_Назва_XX.розширення
+                string newFileNameWithoutExt = $"{finalSubFolder}_{organizationKeyword}_{Path.GetFileNameWithoutExtension(originalFileName)}";
+                string newFileName = newFileNameWithoutExt + Path.GetExtension(originalFileName);
+
+                string finalFilePath = Path.Combine(destinationFolder, newFileName);
+
+                // Уникнення конфлікту імен для ФАЙЛІВ
+                finalFilePath = GetUniqueFilePath(finalFilePath);
+
+                File.Move(sourceFile, finalFilePath);
             }
-
-            return $"Успішно оброблено. Файли переміщено до: {baseOrgPath}";
-        }
-        catch (Exception ex)
-        {
-            return $"Критична помилка обробки: {ex.Message}";
-        }
-        finally
-        {
-            // Очищення
-            if (Directory.Exists(tempFolder))
+            catch (Exception ex)
             {
-                Directory.Delete(tempFolder, true);
+                Console.WriteLine($"Помилка обробки файлу '{originalFileName}': {ex.Message}");
             }
         }
+
+        // 5. Очищення
+        if (Directory.Exists(tempFolder))
+            Directory.Delete(tempFolder, true);
+
+        return $"Успішно оброблено. Архів: {Path.GetFileName(finalArchivePath)}. Файли сортовано до {targetFolder}";
     }
 }
