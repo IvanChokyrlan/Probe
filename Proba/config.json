@@ -1,30 +1,48 @@
-[
-  {
-    "Name": "82 обз",
-    "OrganizationKeywords": [ "82 обз", "1840", "А1122", "82обз" ],
-    "SubFolderRules": [
-      {
-        "FolderName": "ТФД",
-        "ContentKeywords": [ "ТФД" ]
-      },
-      {
-        "FolderName": "Супровід",
-        "ContentKeywords": [ "супровідного", "супровідному", "ПАНЦИР", "CD" ]
-      }
-    ]
-  },
-  {
-    "Name": "94 обп",
-    "OrganizationKeywords": [ "94 обп", "4979", "94обп" ],
-    "SubFolderRules": [
-      {
-        "FolderName": "ТФД",
-        "ContentKeywords": [ "ТФД" ]
-      },
-      {
-        "FolderName": "Супровід",
-        "ContentKeywords": [ "супровідного", "супровідному", "ПАНЦИР", "DVD" ]
-      }
-    ]
-  }
-]
+{
+  "OrganizationRules": [
+    {
+      "Name": "82 обз",
+      "OrganizationKeywords": [
+        "82 обз",
+        "1840",
+        "А1122",
+        "82обз"
+      ]
+    },
+    {
+      "Name": "94 обп",
+      "OrganizationKeywords": [
+        "94 обп",
+        "4979",
+        "94обп"
+      ]
+    }
+  ],
+  "SubFolderRuleSets": [
+    {
+      "FolderName": "7.1.1",
+      "ContentKeywords": [
+        "7.1.1.СЗ",
+        "ДОНЕСЕННЯ",
+        "7.1.1/СЗ",
+        "функціонування"
+      ]
+    },
+    {
+      "FolderName": "Супровід",
+      "ContentKeywords": [
+        "супровідного",
+        "супровідному",
+        "врахування",
+        "Архів"
+      ]
+    },
+    {
+      "FolderName": "7.5 ТФД,",
+      "ContentKeywords": [
+        "7.5 ТФД",
+        "ДОНЕСЕННЯ"
+      ]
+    }
+  ]
+}
