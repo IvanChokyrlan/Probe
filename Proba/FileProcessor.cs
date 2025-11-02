@@ -1,270 +1,359 @@
-﻿using DocumentFormat.OpenXml.Packaging;
-using DocumentFormat.OpenXml.Wordprocessing;
-using Newtonsoft.Json;
-using OfficeOpenXml;
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Text.RegularExpressions;
-using Word = Microsoft.Office.Interop.Word;
+using System.Text;
+using Newtonsoft.Json;
+using Aspose.Words;  // Для DOCX, DOC, ODT
+using Aspose.Cells;  // Для XLSX, XLS, ODS
+// Примітка: Припускається, що Aspose.Words та Aspose.Cells встановлені через NuGet.
 
-
-
-// -----------------------------------------------------------------
-// МОДЕЛЬ ДАНИХ КОНФІГУРАЦІЇ
-// -----------------------------------------------------------------
-
-// Клас, що представляє загальну структуру JSON
-public class FullConfiguration
+namespace Proba
 {
-    public List<OrganizationRule> OrganizationRules { get; set; }
-    public List<SubFolderRule> SubFolderRuleSets { get; set; }
-}
+    // -----------------------------------------------------------------
+    // ПЕРЕРАХУВАННЯ (ENUMS)
+    // -----------------------------------------------------------------
 
-// Правило для ідентифікації організації (Крок 1)
-public class OrganizationRule
-{
-    public string Name { get; set; }
-    public List<string> OrganizationKeywords { get; set; }
-}
-
-// Правило для ідентифікації підпапки/типу документа (Крок 2)
-public class SubFolderRule
-{
-    public string FolderName { get; set; }
-    public List<string> ContentKeywords { get; set; }
-}
-
-// -----------------------------------------------------------------
-// КЛАС ОБРОБНИКА ФАЙЛІВ (FileProcessor.cs)
-// -----------------------------------------------------------------
-public class FileProcessor
-{
-    private List<OrganizationRule> _organizationRules;
-    private List<SubFolderRule> _allSubFolderRules;
-    private const string UNRECOGNIZED_ORG_NAME = "Невідома_Організація";
-    private const string OTHER_FOLDER = "Інше";
-
-    public FileProcessor()
+    public enum FileOperationMode
     {
-        LoadConfiguration();
+        None, // Не переміщати і не копіювати
+        Copy, // Копіювати в цільову папку
+        Move  // Перемістити в цільову папку (за замовчуванням)
     }
 
-    // ------------------------- КОНФІГУРАЦІЯ -------------------------
-
-    private void LoadConfiguration()
+    public enum SortingMode
     {
-        try
-        {
-            string configPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "config.json");
-            if (!File.Exists(configPath))
-            {
-                _organizationRules = new List<OrganizationRule>();
-                _allSubFolderRules = new List<SubFolderRule>();
-                return;
-            }
-
-            string json = File.ReadAllText(configPath);
-            var config = JsonConvert.DeserializeObject<FullConfiguration>(json);
-
-            _organizationRules = config.OrganizationRules ?? new List<OrganizationRule>();
-            _allSubFolderRules = config.SubFolderRuleSets ?? new List<SubFolderRule>();
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Помилка завантаження конфігурації: {ex.Message}");
-        }
+        KeywordsOnly,   // Лише за статичними ключовими словами
     }
 
-    // ------------------------- ЧИТАННЯ ВМІСТУ .DOC -------------------------
+    // -----------------------------------------------------------------
+    // ДЕЛЕГАТ ТА ПОДІЯ ДЛЯ ЛОГУВАННЯ
+    // -----------------------------------------------------------------
+    public delegate void LogEventHandler(string message);
 
-    private string ReadDocFile(string filePath)
+    public class FileProcessor
     {
-        Word.Application wordApp = null;
-        Word.Document doc = null;
-        string text = string.Empty;
-        object missing = System.Reflection.Missing.Value;
+        public event LogEventHandler OnLogMessage;
 
-        try
+        public const string OTHER_FOLDER = "Інше";
+        private const string SettingsFileName = "sorter_settings.json";
+
+        private List<SubFolderRule> _allSubFolderRules;
+        private List<OrganizationRule> _allOrganizationRules;
+
+        private bool _templatesLoaded = true;
+
+        private void Log(string message)
         {
-            wordApp = new Word.Application();
-            wordApp.Visible = false;
-
-            object file = filePath;
-
-            doc = wordApp.Documents.Open(
-              ref file,          // 1. FileName
-                      ref missing,       // 2. ConfirmConversions
-                      ref missing,       // 3. ReadOnly
-                      ref missing,       // 4. AddToRecentFiles
-                      ref missing,       // 5. PasswordDocument
-                      ref missing,       // 6. PasswordTemplate
-                      ref missing,       // 7. Revert
-                      ref missing,       // 8. WritePassword
-                      ref missing,       // 9. WritePasswordTemplate
-                      ref missing,       // 10. Format
-                      ref missing,       // 11. Encoding
-                      ref missing,       // 12. Visible
-                      ref missing,       // 13. OpenAndRepair
-                      ref missing,       // 14. DocumentDirection
-                      ref missing,       // 15. NoEncodingDialog
-                      ref missing        // 16. XMLTransform
-                  );
-
-            text = doc.Content.Text;
-        }
-        catch
-        {
-            return string.Empty;
-        }
-        finally
-        {
-            if (doc != null)
+            if (OnLogMessage != null)
             {
-                doc.Close(ref missing, ref missing, ref missing);
-                System.Runtime.InteropServices.Marshal.ReleaseComObject(doc);
+                OnLogMessage.Invoke(message);
             }
-            if (wordApp != null)
-            {
-                wordApp.Quit(ref missing, ref missing, ref missing);
-                System.Runtime.InteropServices.Marshal.ReleaseComObject(wordApp);
-            }
-            doc = null;
-            wordApp = null;
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
         }
 
-        return text.Replace("\r", " ").Replace("\n", " ").Trim();
-    }
-
-    // ------------------------- ЧИТАННЯ ВМІСТУ ФАЙЛІВ (ОНОВЛЕНО) -------------------------
-
-    public string GetFileTextContent(string filePath)
-    {
-        string extension = Path.GetExtension(filePath).ToLower();
-        string text = string.Empty;
-
-        try
+        public FileProcessor()
         {
-            if (extension == ".docx")
+            Log("Ініціалізація FileProcessor...");
+            LoadConfiguration();
+            LoadOrganizationRules();
+            LoadTemplateSamples();
+            Log("Ініціалізація FileProcessor завершена.");
+        }
+
+        // --- МЕТОДИ ЗБЕРЕЖЕННЯ/ЗАВАНТАЖЕННЯ ШЛЯХУ (Без змін) ---
+        public string LoadLastInputPath()
+        {
+            try
             {
-                using (WordprocessingDocument wordDocument = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(filePath, false))
+                string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, SettingsFileName);
+                if (File.Exists(path))
                 {
-                    text = wordDocument.MainDocumentPart.Document.Body.InnerText;
+                    var settings = JsonConvert.DeserializeObject<dynamic>(File.ReadAllText(path));
+                    return settings?.LastInputPath?.ToString();
                 }
             }
-            else if (extension == ".doc")
+            catch (Exception ex)
             {
-                text = ReadDocFile(filePath);
+                Log($"❌ Помилка завантаження останнього шляху: {ex.Message}");
             }
-            else if (extension == ".xlsx")
+            return null;
+        }
+
+        public void SaveLastInputPath(string path)
+        {
+            try
             {
-                using (var package = new ExcelPackage(new FileInfo(filePath)))
+                string filePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, SettingsFileName);
+                var settings = new { LastInputPath = path };
+                File.WriteAllText(filePath, JsonConvert.SerializeObject(settings, Formatting.Indented));
+                Log($"✅ Останній шлях збережено: {path}");
+            }
+            catch (Exception ex)
+            {
+                Log($"❌ Помилка збереження останнього шляху: {ex.Message}");
+            }
+        }
+
+        // --- МЕТОДИ ЗАВАНТАЖЕННЯ КОНФІГУРАЦІЇ (Без змін) ---
+        private void LoadConfiguration()
+        {
+            try
+            {
+                string jsonPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SubFolderRules.json");
+                if (File.Exists(jsonPath))
                 {
-                    foreach (var worksheet in package.Workbook.Worksheets)
+                    string jsonContent = File.ReadAllText(jsonPath);
+                    _allSubFolderRules = JsonConvert.DeserializeObject<List<SubFolderRule>>(jsonContent);
+                    if (_allSubFolderRules == null) _allSubFolderRules = new List<SubFolderRule>();
+                    Log($"✅ Завантажено {_allSubFolderRules.Count} правил підпапок.");
+                }
+                else
+                {
+                    _allSubFolderRules = new List<SubFolderRule>();
+                    Log("❌ Помилка: Файл конфігурації 'SubFolderRules.json' не знайдено.");
+                }
+            }
+            catch (Exception ex)
+            {
+                _allSubFolderRules = new List<SubFolderRule>();
+                Log($"❌ Помилка завантаження конфігурації підпапок: {ex.Message}");
+            }
+        }
+
+        private void LoadOrganizationRules()
+        {
+            try
+            {
+                string jsonPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "OrganizationRules.json");
+                if (File.Exists(jsonPath))
+                {
+                    string jsonContent = File.ReadAllText(jsonPath);
+                    _allOrganizationRules = JsonConvert.DeserializeObject<List<OrganizationRule>>(jsonContent);
+
+                    if (_allOrganizationRules == null)
                     {
-                        if (worksheet.Dimension != null)
+                        _allOrganizationRules = new List<OrganizationRule>();
+                    }
+
+                    Log($"✅ Завантажено {_allOrganizationRules.Count} правил організацій.");
+                }
+                else
+                {
+                    _allOrganizationRules = new List<OrganizationRule>();
+                    Log("⚠️ Попередження: Файл конфігурації 'OrganizationRules.json' не знайдено.");
+                }
+            }
+            catch (Exception ex)
+            {
+                _allOrganizationRules = new List<OrganizationRule>();
+                Log($"❌ Помилка завантаження правил організацій: {ex.Message}");
+            }
+        }
+
+        // --- МЕТОД ШАБЛОНІВ (ЗАГЛУШКА) (Без змін) ---
+        private void LoadTemplateSamples()
+        {
+            Log("ℹ️ Режим сортування: Використовуються лише статичні ключові слова. Завантаження шаблонів пропущено.");
+            _templatesLoaded = true;
+        }
+
+        // --- ЛОГІКА РОЗПІЗНАВАННЯ ОРГАНІЗАЦІЇ (Без змін) ---
+        public OrganizationRule GetOrganizationByContent(string directoryPath)
+        {
+            if (_allOrganizationRules == null || !_allOrganizationRules.Any())
+            {
+                Log("⚠️ Умова: Список правил організацій порожній.");
+                return null;
+            }
+            if (!Directory.Exists(directoryPath))
+            {
+                Log("⚠️ Умова: Тимчасова папка не існує.");
+                return null;
+            }
+
+            int maxScore = 0;
+            OrganizationRule bestMatch = null;
+
+            var allFileContents = new System.Text.StringBuilder();
+
+            // Читаємо ВСІ файли в корені TEMP
+            foreach (var filePath in Directory.GetFiles(directoryPath, "*.*", SearchOption.TopDirectoryOnly))
+            {
+                string fileContent = GetFileTextContent(filePath);
+                allFileContents.Append(fileContent).Append(" ");
+            }
+
+            string content = allFileContents.ToString().ToLowerInvariant();
+
+            foreach (var rule in _allOrganizationRules)
+            {
+                int currentScore = 0;
+
+                foreach (string keyword in rule.Keywords)
+                {
+                    string normalizedKeyword = keyword.Trim().ToLowerInvariant();
+                    string pattern = @"\b" + Regex.Escape(normalizedKeyword) + @"\b";
+
+                    int matches = Regex.Matches(content, pattern).Count;
+                    currentScore += matches;
+                }
+
+                Log($"    Організація '{rule.Name}': Загальний бал = {currentScore}");
+
+                if (currentScore > maxScore)
+                {
+                    maxScore = currentScore;
+                    bestMatch = rule;
+                }
+            }
+
+            if (maxScore > 0)
+            {
+                Log($"✅ Організація визначена: {bestMatch.Name} (Бал: {maxScore})");
+                return bestMatch;
+            }
+
+            Log("❌ Організацію не визначено (бал 0). Буде використано 'невідома_організація'.");
+            return null;
+        }
+
+
+        // --- ЛОГІКА РОЗПІЗНАВАННЯ ПІДПАПКИ (Без змін) ---
+        public SubFolderRule GetSubFolderByContent(string content, SortingMode mode)
+        {
+            if (!_templatesLoaded)
+            {
+                LoadTemplateSamples();
+            }
+
+            if (string.IsNullOrWhiteSpace(content)) return null;
+
+            string normalizedContent = content.ToLower();
+
+            // ЕТАП 1: ВИЗНАЧЕННЯ ЗА СТАТИЧНИМИ КЛЮЧОВИМИ СЛОВАМИ (KeywordsOnly)
+            if (_allSubFolderRules != null)
+            {
+                foreach (var subRule in _allSubFolderRules)
+                {
+                    if (subRule.ContentKeywords == null) continue;
+
+                    foreach (string keyword in subRule.ContentKeywords)
+                    {
+                        string normalizedKeyword = keyword.Trim().ToLower();
+                        // Шукаємо слово цілком
+                        string pattern = @"\b" + Regex.Escape(normalizedKeyword) + @"\b";
+
+                        if (Regex.IsMatch(normalizedContent, pattern))
                         {
-                            text += string.Join(" ", worksheet.Cells.Select(c => c.Text ?? string.Empty).Where(t => !string.IsNullOrEmpty(t)));
+                            Log($"    ✅ Тип визначено (Статичне Ключове слово): {subRule.FolderName} (Ключ: '{keyword}').");
+                            return subRule;
                         }
                     }
                 }
             }
-            else if (extension == ".txt")
-            {
-                text = File.ReadAllText(filePath, Encoding.UTF8);
-            }
-        }
-        catch (Exception)
-        {
-            return string.Empty;
+
+            Log("    ❌ Тип не визначено. Буде використано 'Інше'.");
+            return null;
         }
 
-        // Нормалізація тексту
-        text = Regex.Replace(text, @"\s+", " ").Trim().ToLower();
-        return text;
-    }
 
-    // ------------------------- ЛОГІКА СОРТУВАННЯ -------------------------
-
-    public OrganizationRule GetOrganizationByContent(string tempPath)
-    {
-        var filesToAnalyze = Directory.GetFiles(tempPath, "*.*", SearchOption.TopDirectoryOnly)
-          .Where(f => f.EndsWith(".txt") || f.EndsWith(".docx") || f.EndsWith(".doc") || f.EndsWith(".xlsx"))
-          .Take(5);
-
-        foreach (string filePath in filesToAnalyze)
+        // --- МЕТОД ВИЛУЧЕННЯ ТЕКСТУ (З ПІДТРИМКОЮ ODS/ODT) (Без змін) ---
+        public string GetFileTextContent(string filePath)
         {
-            string content = GetFileTextContent(filePath);
-            if (string.IsNullOrWhiteSpace(content)) continue;
+            if (!File.Exists(filePath)) return string.Empty;
 
-            foreach (var rule in _organizationRules)
+            string extension = Path.GetExtension(filePath).ToLowerInvariant();
+
+            try
             {
-                if (rule.OrganizationKeywords.Any(k => content.Contains(k.Trim().ToLower())))
+                switch (extension)
                 {
-                    return rule;
+                    // A. MS Word & ODT (Текстові документи)
+                    case ".docx":
+                    case ".doc":
+                    case ".odt":
+                        var wordDoc = new Aspose.Words.Document(filePath);
+                        return wordDoc.GetText();
+
+                    // B. MS Excel & ODS (Табличні документи)
+                    case ".xlsx":
+                    case ".xls":
+                    case ".csv":
+                    case ".ods":
+                        var workbook = new Aspose.Cells.Workbook(filePath);
+                        var excelText = new StringBuilder();
+
+                        foreach (Aspose.Cells.Worksheet sheet in workbook.Worksheets)
+                        {
+                            if (sheet.Cells.MaxDataRow < 0 || sheet.Cells.MaxDataColumn < 0) continue;
+
+                            for (int r = 0; r <= sheet.Cells.MaxDataRow; r++)
+                            {
+                                for (int c = 0; c <= sheet.Cells.MaxDataColumn; c++)
+                                {
+                                    Aspose.Cells.Cell cell = sheet.Cells[r, c];
+                                    excelText.Append(cell.DisplayStringValue).Append('\t');
+                                }
+                                excelText.AppendLine();
+                            }
+                        }
+                        return excelText.ToString();
+
+                    // C. Простий текст
+                    case ".txt":
+                        return File.ReadAllText(filePath, Encoding.UTF8);
+
+                    default:
+                        return string.Empty;
                 }
             }
-        }
-        return null;
-    }
-
-    /// <summary>
-    /// Визначає правило підпапки (типу документа) на основі вмісту файлу, 
-    /// вимагаючи мінімум 2 збіги повних слів (система балів).
-    /// </summary>
-    public SubFolderRule GetSubFolderByContent(string content)
-    {
-        if (string.IsNullOrWhiteSpace(content)) return null;
-
-        const int MIN_SCORE_THRESHOLD = 2;
-
-        if (_allSubFolderRules != null)
-        {
-            foreach (var subRule in _allSubFolderRules)
+            catch (Exception ex)
             {
-                int currentScore = 0;
-
-                foreach (string keyword in subRule.ContentKeywords)
-                {
-                    string normalizedKeyword = keyword.Trim().ToLower();
-
-                    // Regex для пошуку ПОВНОГО СЛОВА
-                    string pattern = @"\b" + Regex.Escape(normalizedKeyword) + @"\b";
-
-                    // Рахуємо кількість входжень
-                    currentScore += Regex.Matches(content, pattern).Count;
-                }
-
-                if (currentScore >= MIN_SCORE_THRESHOLD)
-                {
-                    return subRule;
-                }
+                Log($"❌ Помилка вилучення контенту з '{Path.GetFileName(filePath)}' ({extension}) за допомогою Aspose: {ex.Message}");
+                return string.Empty;
             }
         }
-        return null;
-    }
 
-    // ------------------------- ДОПОМІЖНІ МЕТОДИ -------------------------
-
-    public string GetUniqueFilePath(string filePath)
-    {
-        string dir = Path.GetDirectoryName(filePath);
-        string fileNameWithoutExtension = Path.GetFileNameWithoutExtension(filePath);
-        string extension = Path.GetExtension(filePath);
-        int count = 1;
-
-        string newPath = filePath;
-
-        while (File.Exists(newPath) || Directory.Exists(newPath))
+        // --- МЕТОД ГЕНЕРАЦІЇ УНІКАЛЬНОГО ШЛЯХУ (Без змін) ---
+        public string GetUniqueFilePath(string filePath)
         {
-            string newFileName = $"{fileNameWithoutExtension}({count}){extension}";
-            newPath = Path.Combine(dir, newFileName);
-            count++;
+            if (!File.Exists(filePath) && !Directory.Exists(filePath))
+                return filePath;
+
+            string directory = Path.GetDirectoryName(filePath);
+            string fileNameWithoutExtension = Path.GetFileNameWithoutExtension(filePath);
+            string extension = Path.GetExtension(filePath);
+            int count = 1;
+            string newPath;
+
+            do
+            {
+                string tempFileName = $"{fileNameWithoutExtension} ({count}){extension}";
+                newPath = Path.Combine(directory, tempFileName);
+                count++;
+            }
+            while (File.Exists(newPath) || Directory.Exists(newPath));
+
+            return newPath;
         }
-        return newPath;
+
     }
+    // Кінець FileProcessor
+
+    // --- КЛАСИ ДЛЯ КОНФІГУРАЦІЇ (Без змін) ---
+
+    public class SubFolderRule
+    {
+        public string FolderName { get; set; }
+        public List<string> ContentKeywords { get; set; }
+    }
+
+    public class OrganizationRule
+    {
+        public string Name { get; set; }
+        public List<string> Keywords { get; set; }
+    }
+
+
 }
