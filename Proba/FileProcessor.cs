@@ -338,10 +338,65 @@ namespace Proba
             return newPath;
         }
 
+
+
+        public List<SubFolderRule> GetSubFolderRules()
+        {
+            // Повертаємо копію списку, щоб уникнути зовнішніх змін оригінальних правил
+            if (_allSubFolderRules == null)
+            {
+                // На випадок, якщо завантаження не вдалося, повертаємо порожній список.
+                return new List<SubFolderRule>();
+            }
+            return new List<SubFolderRule>(_allSubFolderRules);
+        }
+
+        private string GetBaseNameWithoutOldSuffix(string fileName)
+        {
+            string fileNameWithoutExt = Path.GetFileNameWithoutExtension(fileName);
+
+            // 1. Прибираємо префікс "+ "
+            if (fileNameWithoutExt.StartsWith("+ "))
+            {
+                fileNameWithoutExt = fileNameWithoutExt.Substring(2);
+            }
+
+            // 2. Знаходимо перше підкреслення
+            int firstUnderscoreIndex = fileNameWithoutExt.IndexOf('_');
+
+            if (firstUnderscoreIndex > 0)
+            {
+                // Повертаємо лише частину до першого підкреслення (наприклад, '115 омбр')
+                return fileNameWithoutExt.Substring(0, firstUnderscoreIndex).Trim();
+            }
+
+            // Якщо підкреслення немає, повертаємо очищене ім'я
+            return fileNameWithoutExt.Trim();
+        }
+
+        public string GetNewRenamedPath(string originalPath, string newSubfolderName, string targetRootPath)
+        {
+            // 1. Отримуємо базове ім'я: '115 омбр'
+            string baseName = GetBaseNameWithoutOldSuffix(Path.GetFileName(originalPath));
+
+            string extension = Path.GetExtension(originalPath);
+
+            // 2. Формуємо нове ім'я: '115 омбр_Супровід.docx'
+            string newFileName = $"{baseName}_{newSubfolderName}{extension}";
+
+            // 3. Формуємо повний шлях до цільової папки
+            // Припускається, що finalDestFolder = Path.Combine(targetRootPath, newSubfolderName)
+            string fullDestPath = Path.Combine(targetRootPath, newSubfolderName, newFileName);
+
+            // 4. Забезпечуємо унікальність (на випадок, якщо такий файл вже є)
+            // Наприклад: '115 омбр_Супровід (1).docx'
+            return GetUniqueFilePath(fullDestPath);
+        }
     }
     // Кінець FileProcessor
 
     // --- КЛАСИ ДЛЯ КОНФІГУРАЦІЇ (Без змін) ---
+
 
     public class SubFolderRule
     {
