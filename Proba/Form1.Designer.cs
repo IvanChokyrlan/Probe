@@ -45,6 +45,7 @@
             this.btnMoveToSubfolder = new System.Windows.Forms.Button();
             this.btnDeleteSelectedFiles = new System.Windows.Forms.Button();
             this.chkSelectAllFiles = new System.Windows.Forms.CheckBox();
+            this.btnPrintAndSort = new System.Windows.Forms.Button();
             this.panel1.SuspendLayout();
             this.SuspendLayout();
             // 
@@ -52,9 +53,9 @@
             // 
             this.btnSelectFolder.Location = new System.Drawing.Point(25, 12);
             this.btnSelectFolder.Name = "btnSelectFolder";
-            this.btnSelectFolder.Size = new System.Drawing.Size(75, 23);
+            this.btnSelectFolder.Size = new System.Drawing.Size(101, 23);
             this.btnSelectFolder.TabIndex = 2;
-            this.btnSelectFolder.Text = "Папка";
+            this.btnSelectFolder.Text = "Цільова папка";
             this.btnSelectFolder.UseVisualStyleBackColor = true;
             this.btnSelectFolder.Click += new System.EventHandler(this.btnSelectFolder_Click);
             // 
@@ -63,7 +64,7 @@
             this.lvFiles.HideSelection = false;
             this.lvFiles.Location = new System.Drawing.Point(25, 136);
             this.lvFiles.Name = "lvFiles";
-            this.lvFiles.Size = new System.Drawing.Size(485, 499);
+            this.lvFiles.Size = new System.Drawing.Size(464, 499);
             this.lvFiles.TabIndex = 3;
             this.lvFiles.UseCompatibleStateImageBehavior = false;
             // 
@@ -72,7 +73,7 @@
             this.lvLog.HideSelection = false;
             this.lvLog.Location = new System.Drawing.Point(693, 136);
             this.lvLog.Name = "lvLog";
-            this.lvLog.Size = new System.Drawing.Size(522, 492);
+            this.lvLog.Size = new System.Drawing.Size(522, 499);
             this.lvLog.TabIndex = 4;
             this.lvLog.UseCompatibleStateImageBehavior = false;
             // 
@@ -81,39 +82,39 @@
             this.cbArchiveSource.AutoSize = true;
             this.cbArchiveSource.Checked = true;
             this.cbArchiveSource.CheckState = System.Windows.Forms.CheckState.Checked;
-            this.cbArchiveSource.Location = new System.Drawing.Point(1119, 49);
+            this.cbArchiveSource.Location = new System.Drawing.Point(774, 16);
             this.cbArchiveSource.Name = "cbArchiveSource";
-            this.cbArchiveSource.Size = new System.Drawing.Size(96, 17);
+            this.cbArchiveSource.Size = new System.Drawing.Size(129, 17);
             this.cbArchiveSource.TabIndex = 13;
-            this.cbArchiveSource.Text = "ArchiveSource";
+            this.cbArchiveSource.Text = "Вхідні файли у папку";
             this.cbArchiveSource.UseVisualStyleBackColor = true;
             // 
             // lvSourceFiles
             // 
             this.lvSourceFiles.CheckBoxes = true;
             this.lvSourceFiles.HideSelection = false;
-            this.lvSourceFiles.Location = new System.Drawing.Point(516, 156);
+            this.lvSourceFiles.Location = new System.Drawing.Point(495, 156);
             this.lvSourceFiles.Name = "lvSourceFiles";
-            this.lvSourceFiles.Size = new System.Drawing.Size(171, 326);
+            this.lvSourceFiles.Size = new System.Drawing.Size(192, 335);
             this.lvSourceFiles.TabIndex = 16;
             this.lvSourceFiles.UseCompatibleStateImageBehavior = false;
             this.lvSourceFiles.ItemChecked += new System.Windows.Forms.ItemCheckedEventHandler(this.lvSourceFiles_ItemChecked);
             // 
             // btnApplyChanges
             // 
-            this.btnApplyChanges.Location = new System.Drawing.Point(516, 488);
+            this.btnApplyChanges.Location = new System.Drawing.Point(495, 497);
             this.btnApplyChanges.Name = "btnApplyChanges";
-            this.btnApplyChanges.Size = new System.Drawing.Size(171, 23);
+            this.btnApplyChanges.Size = new System.Drawing.Size(192, 30);
             this.btnApplyChanges.TabIndex = 17;
-            this.btnApplyChanges.Text = "button2";
+            this.btnApplyChanges.Text = "Застосувати зміни";
             this.btnApplyChanges.UseVisualStyleBackColor = true;
             this.btnApplyChanges.Click += new System.EventHandler(this.btnApplyChanges_Click);
             // 
             // txtTargetFolder
             // 
-            this.txtTargetFolder.Location = new System.Drawing.Point(125, 15);
+            this.txtTargetFolder.Location = new System.Drawing.Point(132, 15);
             this.txtTargetFolder.Name = "txtTargetFolder";
-            this.txtTargetFolder.Size = new System.Drawing.Size(727, 20);
+            this.txtTargetFolder.Size = new System.Drawing.Size(452, 20);
             this.txtTargetFolder.TabIndex = 1;
             // 
             // rbFileOperationNone
@@ -121,9 +122,9 @@
             this.rbFileOperationNone.AutoSize = true;
             this.rbFileOperationNone.Location = new System.Drawing.Point(249, 4);
             this.rbFileOperationNone.Name = "rbFileOperationNone";
-            this.rbFileOperationNone.Size = new System.Drawing.Size(113, 17);
+            this.rbFileOperationNone.Size = new System.Drawing.Size(93, 17);
             this.rbFileOperationNone.TabIndex = 7;
-            this.rbFileOperationNone.Text = "FileOperationNone";
+            this.rbFileOperationNone.Text = "Не копіювати";
             this.rbFileOperationNone.UseVisualStyleBackColor = true;
             // 
             // rbFileOperationCopy
@@ -131,9 +132,9 @@
             this.rbFileOperationCopy.AutoSize = true;
             this.rbFileOperationCopy.Location = new System.Drawing.Point(132, 4);
             this.rbFileOperationCopy.Name = "rbFileOperationCopy";
-            this.rbFileOperationCopy.Size = new System.Drawing.Size(111, 17);
+            this.rbFileOperationCopy.Size = new System.Drawing.Size(77, 17);
             this.rbFileOperationCopy.TabIndex = 6;
-            this.rbFileOperationCopy.Text = "FileOperationCopy";
+            this.rbFileOperationCopy.Text = "Копіювати";
             this.rbFileOperationCopy.UseVisualStyleBackColor = true;
             // 
             // rbFileOperationMove
@@ -142,10 +143,10 @@
             this.rbFileOperationMove.Checked = true;
             this.rbFileOperationMove.Location = new System.Drawing.Point(12, 4);
             this.rbFileOperationMove.Name = "rbFileOperationMove";
-            this.rbFileOperationMove.Size = new System.Drawing.Size(114, 17);
+            this.rbFileOperationMove.Size = new System.Drawing.Size(89, 17);
             this.rbFileOperationMove.TabIndex = 5;
             this.rbFileOperationMove.TabStop = true;
-            this.rbFileOperationMove.Text = "FileOperationMove";
+            this.rbFileOperationMove.Text = "Перемістить";
             this.rbFileOperationMove.UseVisualStyleBackColor = true;
             // 
             // panel1
@@ -167,7 +168,7 @@
             // 
             // btnRefresh
             // 
-            this.btnRefresh.Location = new System.Drawing.Point(872, 15);
+            this.btnRefresh.Location = new System.Drawing.Point(590, 13);
             this.btnRefresh.Name = "btnRefresh";
             this.btnRefresh.Size = new System.Drawing.Size(75, 23);
             this.btnRefresh.TabIndex = 19;
@@ -177,19 +178,19 @@
             // 
             // btnOpenTarget
             // 
-            this.btnOpenTarget.Location = new System.Drawing.Point(953, 15);
+            this.btnOpenTarget.Location = new System.Drawing.Point(671, 13);
             this.btnOpenTarget.Name = "btnOpenTarget";
-            this.btnOpenTarget.Size = new System.Drawing.Size(75, 23);
+            this.btnOpenTarget.Size = new System.Drawing.Size(97, 23);
             this.btnOpenTarget.TabIndex = 20;
-            this.btnOpenTarget.Text = "Відкрити";
+            this.btnOpenTarget.Text = "Відкрити папку";
             this.btnOpenTarget.UseVisualStyleBackColor = true;
             this.btnOpenTarget.Click += new System.EventHandler(this.btnOpenTarget_Click);
             // 
             // btnMoveToSubfolder
             // 
-            this.btnMoveToSubfolder.Location = new System.Drawing.Point(516, 517);
+            this.btnMoveToSubfolder.Location = new System.Drawing.Point(495, 533);
             this.btnMoveToSubfolder.Name = "btnMoveToSubfolder";
-            this.btnMoveToSubfolder.Size = new System.Drawing.Size(171, 23);
+            this.btnMoveToSubfolder.Size = new System.Drawing.Size(192, 30);
             this.btnMoveToSubfolder.TabIndex = 21;
             this.btnMoveToSubfolder.Text = "Перемістити";
             this.btnMoveToSubfolder.UseVisualStyleBackColor = true;
@@ -198,9 +199,9 @@
             // btnDeleteSelectedFiles
             // 
             this.btnDeleteSelectedFiles.Cursor = System.Windows.Forms.Cursors.Arrow;
-            this.btnDeleteSelectedFiles.Location = new System.Drawing.Point(516, 546);
+            this.btnDeleteSelectedFiles.Location = new System.Drawing.Point(495, 569);
             this.btnDeleteSelectedFiles.Name = "btnDeleteSelectedFiles";
-            this.btnDeleteSelectedFiles.Size = new System.Drawing.Size(171, 23);
+            this.btnDeleteSelectedFiles.Size = new System.Drawing.Size(192, 30);
             this.btnDeleteSelectedFiles.TabIndex = 22;
             this.btnDeleteSelectedFiles.Text = "Видалити";
             this.btnDeleteSelectedFiles.UseVisualStyleBackColor = true;
@@ -209,7 +210,7 @@
             // chkSelectAllFiles
             // 
             this.chkSelectAllFiles.AutoSize = true;
-            this.chkSelectAllFiles.Location = new System.Drawing.Point(516, 136);
+            this.chkSelectAllFiles.Location = new System.Drawing.Point(495, 136);
             this.chkSelectAllFiles.Name = "chkSelectAllFiles";
             this.chkSelectAllFiles.Size = new System.Drawing.Size(89, 17);
             this.chkSelectAllFiles.TabIndex = 23;
@@ -217,12 +218,24 @@
             this.chkSelectAllFiles.UseVisualStyleBackColor = true;
             this.chkSelectAllFiles.CheckedChanged += new System.EventHandler(this.chkSelectAllFiles_CheckedChanged);
             // 
+            // btnPrintAndSort
+            // 
+            this.btnPrintAndSort.Cursor = System.Windows.Forms.Cursors.Arrow;
+            this.btnPrintAndSort.Location = new System.Drawing.Point(495, 605);
+            this.btnPrintAndSort.Name = "btnPrintAndSort";
+            this.btnPrintAndSort.Size = new System.Drawing.Size(192, 30);
+            this.btnPrintAndSort.TabIndex = 24;
+            this.btnPrintAndSort.Text = "Пічать";
+            this.btnPrintAndSort.UseVisualStyleBackColor = true;
+            this.btnPrintAndSort.Click += new System.EventHandler(this.btnPrintAndSort_Click);
+            // 
             // Form1
             // 
             this.AllowDrop = true;
             this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.ClientSize = new System.Drawing.Size(1227, 657);
+            this.Controls.Add(this.btnPrintAndSort);
             this.Controls.Add(this.chkSelectAllFiles);
             this.Controls.Add(this.btnDeleteSelectedFiles);
             this.Controls.Add(this.btnMoveToSubfolder);
@@ -264,6 +277,7 @@
         private System.Windows.Forms.Button btnMoveToSubfolder;
         private System.Windows.Forms.Button btnDeleteSelectedFiles;
         private System.Windows.Forms.CheckBox chkSelectAllFiles;
+        private System.Windows.Forms.Button btnPrintAndSort;
     }
 }
 

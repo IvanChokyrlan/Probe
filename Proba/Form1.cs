@@ -1,11 +1,22 @@
-﻿using System;
-using System.IO;
-using System.Windows.Forms;
-using System.Text;
-using System.Threading.Tasks;
-using System.Linq;
-using System.IO.Compression;
+﻿using Aspose.Cells.Rendering;
+using Aspose.Words.Settings;
+using Spire.Doc;
+using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing; // Для System.Drawing.Size (у btnPrintAndSort_Click)
+using System.Drawing.Printing;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading.Tasks; // Для System.Threading.Tasks.Task (якщо використовується)
+using System.Windows.Forms;
+using YourProjectNamespace;
+
+
+
 
 namespace Proba
 {
@@ -32,8 +43,8 @@ namespace Proba
         private bool isUpdatingCheckState = false;
         private string _currentSourcePath = string.Empty;
         private bool isUpdatingSelectAll = false;
-        
-   
+
+
 
         // Посилання на елементи керування (для ініціалізації, якщо вони не в Designer)
 
@@ -62,6 +73,267 @@ namespace Proba
             }
 
         }
+
+        // Ця функція допомагає знайти принтер за замовчуванням
+
+
+
+
+        private void PrintFile(string filePath, System.Drawing.Printing.PrinterSettings settings)
+        {
+            string extension = Path.GetExtension(filePath).ToLowerInvariant();
+            const int MaxPagesOrSheets = 2;
+
+            string printerName = settings.PrinterName;
+
+            if (string.IsNullOrEmpty(printerName))
+            {
+                LogToLogListView("❌ Не вдалося знайти принтер.");
+                return;
+            }
+
+            try
+            {
+                if (extension == ".docx" || extension == ".doc" || extension == ".rtf" || extension == ".odt")
+                {
+                    using (Document doc = new Document())
+                    {
+                        // Завантажуємо документ
+                        doc.LoadFromFile(filePath);
+
+                        // Отримуємо кількість сторінок
+                        int pageCount = doc.GetPageCount();
+
+                        if (pageCount > MaxPagesOrSheets)
+                        {
+                            LogToLogListView($"❌ Файл '{Path.GetFileName(filePath)}' ПРОПУЩЕНО: {pageCount} сторінок. Ліміт: {MaxPagesOrSheets}.");
+                            return;
+                        }
+
+                        // Налаштовуємо принтер
+                        doc.PrintDocument.PrinterSettings = settings;
+
+                        // Виконуємо друк
+                        doc.PrintDocument.Print();
+
+                        LogToLogListView($"🖨️ Документ '{Path.GetFileName(filePath)}' ({pageCount} стор.) успішно відправлено на друк. Режим: {GetDuplexDescription(settings.Duplex)}");
+                    }
+                }
+                else if (extension == ".pdf")
+                {
+                    // Для PDF використовуємо системний спосіб
+                    PrintPdfWithSystem(filePath, settings);
+                }
+                else if (extension == ".txt")
+                {
+                    // Для текстових файлів
+                    PrintTextFile(filePath, settings);
+                }
+                else
+                {
+                    LogToLogListView($"⚠️ Файл '{Path.GetFileName(filePath)}' пропущено: непідтримуваний формат.");
+                }
+            }
+            catch (Exception ex)
+            {
+                LogToLogListView($"❌ Помилка при обробці файлу '{Path.GetFileName(filePath)}': {ex.Message}");
+            }
+        }
+
+        private void PrintPdfWithSystem(string filePath, System.Drawing.Printing.PrinterSettings settings)
+        {
+            try
+            {
+                // Отримуємо кількість сторінок PDF
+                int pageCount = GetPdfPageCount(filePath);
+                const int MaxPagesOrSheets = 2;
+
+                if (pageCount > MaxPagesOrSheets)
+                {
+                    LogToLogListView($"❌ Файл '{Path.GetFileName(filePath)}' ПРОПУЩЕНО: {pageCount} сторінок. Ліміт: {MaxPagesOrSheets}.");
+                    return;
+                }
+
+                ProcessStartInfo printInfo = new ProcessStartInfo()
+                {
+                    Verb = "print",
+                    FileName = filePath,
+                    UseShellExecute = true,
+                    CreateNoWindow = true,
+                    WindowStyle = ProcessWindowStyle.Hidden
+                };
+
+                Process process = new Process();
+                process.StartInfo = printInfo;
+                process.Start();
+
+                process.WaitForInputIdle(3000);
+
+                LogToLogListView($"🖨️ PDF '{Path.GetFileName(filePath)}' ({pageCount} стор.) успішно відправлено на друк.");
+            }
+            catch (Exception ex)
+            {
+                LogToLogListView($"❌ Помилка друку PDF: {ex.Message}");
+            }
+        }
+
+        private int GetPdfPageCount(string filePath)
+        {
+            try
+            {
+                // Простий спосіб оцінки кількості сторінок PDF
+                using (FileStream fs = File.OpenRead(filePath))
+                using (StreamReader reader = new StreamReader(fs))
+                {
+                    string content = reader.ReadToEnd();
+                    // Шукаємо кількість входжень "/Type/Page" у PDF
+                    System.Text.RegularExpressions.Regex regex = new System.Text.RegularExpressions.Regex(@"/Type\s*/Page\b");
+                    var matches = regex.Matches(content);
+                    return Math.Max(1, matches.Count);
+                }
+            }
+            catch
+            {
+                return 1; // Якщо не вдалося визначити, повертаємо 1
+            }
+        }
+
+        private void PrintTextFile(string filePath, System.Drawing.Printing.PrinterSettings settings)
+        {
+            try
+            {
+                string content = File.ReadAllText(filePath);
+                int estimatedPages = EstimateTextPages(content);
+                const int MaxPagesOrSheets = 2;
+
+                if (estimatedPages > MaxPagesOrSheets)
+                {
+                    LogToLogListView($"❌ Файл '{Path.GetFileName(filePath)}' ПРОПУЩЕНО: ~{estimatedPages} сторінок. Ліміт: {MaxPagesOrSheets}.");
+                    return;
+                }
+
+                using (PrintDocument printDoc = new PrintDocument())
+                {
+                    printDoc.PrinterSettings = settings;
+                    printDoc.DocumentName = Path.GetFileName(filePath);
+
+                    string[] lines = content.Split('\n');
+                    int currentLine = 0;
+
+                    printDoc.PrintPage += (sender, e) =>
+                    {
+                        float yPos = e.MarginBounds.Top;
+                        Font font = new Font("Arial", 10);
+                        float lineHeight = font.GetHeight(e.Graphics);
+                        int linesPerPage = (int)(e.MarginBounds.Height / lineHeight);
+
+                        for (int i = 0; i < linesPerPage && currentLine < lines.Length; i++)
+                        {
+                            e.Graphics.DrawString(lines[currentLine], font, Brushes.Black,
+                                e.MarginBounds.Left, yPos);
+                            yPos += lineHeight;
+                            currentLine++;
+                        }
+
+                        e.HasMorePages = currentLine < lines.Length;
+                    };
+
+                    printDoc.Print();
+                    LogToLogListView($"🖨️ Текстовий файл '{Path.GetFileName(filePath)}' успішно відправлено на друк.");
+                }
+            }
+            catch (Exception ex)
+            {
+                LogToLogListView($"❌ Помилка друку текстового файлу: {ex.Message}");
+            }
+        }
+
+        private int EstimateTextPages(string content)
+        {
+            // Приблизна оцінка: ~60 рядків на сторінку
+            int lines = content.Split('\n').Length;
+            return Math.Max(1, (int)Math.Ceiling(lines / 60.0));
+        }
+
+        // Допоміжний метод для опису режиму дуплексу
+        private string GetDuplexDescription(System.Drawing.Printing.Duplex duplex)
+        {
+            if (duplex == System.Drawing.Printing.Duplex.Simplex)
+                return "односторонній";
+            else if (duplex == System.Drawing.Printing.Duplex.Vertical)
+                return "двосторонній (вертикальний)";
+            else if (duplex == System.Drawing.Printing.Duplex.Horizontal)
+                return "двосторонній (горизонтальний)";
+            else
+                return "невідомий";
+        }
+
+        private void btnPrintAndSort_Click(object sender, EventArgs e)
+        {
+            if (lvSourceFiles.Items.Count == 0)
+            {
+                MessageBox.Show("Список файлів порожній.", "Інформація", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            // ===============================================
+            // КРОК 1: ВИКЛИК ОКРЕМОЇ ФОРМИ ДЛЯ НАЛАШТУВАНЬ ДРУКУ
+            // ===============================================
+            System.Drawing.Printing.PrinterSettings selectedSettings;
+
+            // Створюємо та показуємо нову форму як діалогове вікно
+            using (PrintOptionsForm printForm = new PrintOptionsForm())
+            {
+                if (printForm.ShowDialog() == DialogResult.OK)
+                {
+                    selectedSettings = printForm.SelectedSettings;
+                }
+                else
+                {
+                    LogToLogListView("⚠️ Друк скасовано користувачем.");
+                    return;
+                }
+            }
+
+            // Відображення обраних налаштувань
+            string printerName = selectedSettings.PrinterName;
+            string duplexMode = GetDuplexDescription(selectedSettings.Duplex);
+
+            LogToLogListView($"==== 🖨️ ПОЧАТОК ПАКЕТНОГО ДРУКУ на принтер: {printerName} (Режим: {duplexMode}) ====");
+
+            // ===============================================
+            // КРОК 2: ДРУК ТА ВІДМІТКА ФАЙЛІВ
+            // ===============================================
+            var itemsToMarkChecked = new List<ListViewItem>();
+
+            foreach (ListViewItem item in lvSourceFiles.Items)
+            {
+                if (item.Checked == false)
+                {
+                    string originalPath = item.Tag?.ToString();
+
+                    if (File.Exists(originalPath))
+                    {
+                        PrintFile(originalPath, selectedSettings); // Використовуємо налаштування з нової форми
+                        itemsToMarkChecked.Add(item);
+                    }
+                }
+            }
+
+            LogToLogListView("==== 🖨️ ПАКЕТНИЙ ДРУК ЗАВЕРШЕНО. ====");
+
+            // ===============================================
+            // КРОК 3: ВСТАНОВЛЕННЯ ГАЛОЧОК ТА СОРТУВАННЯ
+            // ===============================================
+            foreach (var item in itemsToMarkChecked)
+            {
+                item.Checked = true;
+            }
+            LogToLogListView("==== 🔄 ЗАПУСК СОРТУВАННЯ (btnApplyChanges)... ====");
+
+            //btnApplyChanges_Click(sender, e);
+        }
+
 
         private void lvSourceFiles_DoubleClick(object sender, EventArgs e)
         {

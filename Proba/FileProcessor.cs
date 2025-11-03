@@ -5,9 +5,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Text;
 using Newtonsoft.Json;
-using Aspose.Words;  // Для DOCX, DOC, ODT
-using Aspose.Cells;  // Для XLSX, XLS, ODS
-// Примітка: Припускається, що Aspose.Words та Aspose.Cells встановлені через NuGet.
+
 
 namespace Proba
 {
@@ -44,7 +42,7 @@ namespace Proba
 
         private bool _templatesLoaded = true;
 
-        private void Log(string message)
+        public void Log(string message)
         {
             if (OnLogMessage != null)
             {
