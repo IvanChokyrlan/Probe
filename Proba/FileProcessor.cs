@@ -5,29 +5,23 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Text;
 using Newtonsoft.Json;
-
+// using Aspose.Cells.Rendering; // ⬅️ ВИДАЛЕНО: Не використовується
 
 namespace Proba
 {
-    // -----------------------------------------------------------------
-    // ПЕРЕРАХУВАННЯ (ENUMS)
-    // -----------------------------------------------------------------
-
+    // ... (Enums, Delegate - без змін) ...
     public enum FileOperationMode
     {
-        None, // Не переміщати і не копіювати
-        Copy, // Копіювати в цільову папку
-        Move  // Перемістити в цільову папку (за замовчуванням)
+        None,
+        Copy,
+        Move
     }
 
     public enum SortingMode
     {
-        KeywordsOnly,   // Лише за статичними ключовими словами
+        KeywordsOnly,
     }
 
-    // -----------------------------------------------------------------
-    // ДЕЛЕГАТ ТА ПОДІЯ ДЛЯ ЛОГУВАННЯ
-    // -----------------------------------------------------------------
     public delegate void LogEventHandler(string message);
 
     public class FileProcessor
@@ -44,11 +38,10 @@ namespace Proba
 
         public void Log(string message)
         {
-            if (OnLogMessage != null)
-            {
-                OnLogMessage.Invoke(message);
-            }
+            OnLogMessage?.Invoke(message);
         }
+
+        // ... (Конструктор, LoadLastInputPath, SaveLastInputPath, LoadConfiguration, LoadOrganizationRules, LoadTemplateSamples, GetOrganizationByContent, GetSubFolderByContent - залишаються без змін) ...
 
         public FileProcessor()
         {
@@ -59,7 +52,6 @@ namespace Proba
             Log("Ініціалізація FileProcessor завершена.");
         }
 
-        // --- МЕТОДИ ЗБЕРЕЖЕННЯ/ЗАВАНТАЖЕННЯ ШЛЯХУ (Без змін) ---
         public string LoadLastInputPath()
         {
             try
@@ -93,7 +85,6 @@ namespace Proba
             }
         }
 
-        // --- МЕТОДИ ЗАВАНТАЖЕННЯ КОНФІГУРАЦІЇ (Без змін) ---
         private void LoadConfiguration()
         {
             try
@@ -149,14 +140,12 @@ namespace Proba
             }
         }
 
-        // --- МЕТОД ШАБЛОНІВ (ЗАГЛУШКА) (Без змін) ---
         private void LoadTemplateSamples()
         {
             Log("ℹ️ Режим сортування: Використовуються лише статичні ключові слова. Завантаження шаблонів пропущено.");
             _templatesLoaded = true;
         }
 
-        // --- ЛОГІКА РОЗПІЗНАВАННЯ ОРГАНІЗАЦІЇ (Без змін) ---
         public OrganizationRule GetOrganizationByContent(string directoryPath)
         {
             if (_allOrganizationRules == null || !_allOrganizationRules.Any())
@@ -172,10 +161,8 @@ namespace Proba
 
             int maxScore = 0;
             OrganizationRule bestMatch = null;
-
             var allFileContents = new System.Text.StringBuilder();
 
-            // Читаємо ВСІ файли в корені TEMP
             foreach (var filePath in Directory.GetFiles(directoryPath, "*.*", SearchOption.TopDirectoryOnly))
             {
                 string fileContent = GetFileTextContent(filePath);
@@ -197,7 +184,7 @@ namespace Proba
                     currentScore += matches;
                 }
 
-                Log($"    Організація '{rule.Name}': Загальний бал = {currentScore}");
+                Log($"    Організація '{rule.Name}': Загальний бал = {currentScore}");
 
                 if (currentScore > maxScore)
                 {
@@ -216,8 +203,6 @@ namespace Proba
             return null;
         }
 
-
-        // --- ЛОГІКА РОЗПІЗНАВАННЯ ПІДПАПКИ (Без змін) ---
         public SubFolderRule GetSubFolderByContent(string content, SortingMode mode)
         {
             if (!_templatesLoaded)
@@ -229,7 +214,6 @@ namespace Proba
 
             string normalizedContent = content.ToLower();
 
-            // ЕТАП 1: ВИЗНАЧЕННЯ ЗА СТАТИЧНИМИ КЛЮЧОВИМИ СЛОВАМИ (KeywordsOnly)
             if (_allSubFolderRules != null)
             {
                 foreach (var subRule in _allSubFolderRules)
@@ -239,24 +223,23 @@ namespace Proba
                     foreach (string keyword in subRule.ContentKeywords)
                     {
                         string normalizedKeyword = keyword.Trim().ToLower();
-                        // Шукаємо слово цілком
                         string pattern = @"\b" + Regex.Escape(normalizedKeyword) + @"\b";
 
                         if (Regex.IsMatch(normalizedContent, pattern))
                         {
-                            Log($"    ✅ Тип визначено (Статичне Ключове слово): {subRule.FolderName} (Ключ: '{keyword}').");
+                            Log($"    ✅ Тип визначено (Статичне Ключове слово): {subRule.FolderName} (Ключ: '{keyword}').");
                             return subRule;
                         }
                     }
                 }
             }
 
-            Log("    ❌ Тип не визначено. Буде використано 'Інше'.");
+            Log("    ❌ Тип не визначено. Буде використано 'Інше'.");
             return null;
         }
 
 
-        // --- МЕТОД ВИЛУЧЕННЯ ТЕКСТУ (З ПІДТРИМКОЮ ODS/ODT) (Без змін) ---
+        // 💡 СПРОЩЕННЯ: Використовуємо File.ReadAllText для .txt
         public string GetFileTextContent(string filePath)
         {
             if (!File.Exists(filePath)) return string.Empty;
@@ -300,7 +283,8 @@ namespace Proba
 
                     // C. Простий текст
                     case ".txt":
-                        return File.ReadAllText(filePath, Encoding.UTF8);
+                        // Використовуємо стандартний метод, це надійніше
+                        return File.ReadAllText(filePath, Encoding.Default); // Encoding.Default для сумісності з різними кодуваннями
 
                     default:
                         return string.Empty;
@@ -308,12 +292,13 @@ namespace Proba
             }
             catch (Exception ex)
             {
-                Log($"❌ Помилка вилучення контенту з '{Path.GetFileName(filePath)}' ({extension}) за допомогою Aspose: {ex.Message}");
+                Log($"❌ Помилка вилучення контенту з '{Path.GetFileName(filePath)}' ({extension}): {ex.Message}");
                 return string.Empty;
             }
         }
 
-        // --- МЕТОД ГЕНЕРАЦІЇ УНІКАЛЬНОГО ШЛЯХУ (Без змін) ---
+        // ... (GetUniqueFilePath, GetSubFolderRules, GetBaseNameWithoutOldSuffix, GetNewRenamedPath та класи Rule - залишаються без змін) ...
+
         public string GetUniqueFilePath(string filePath)
         {
             if (!File.Exists(filePath) && !Directory.Exists(filePath))
@@ -336,14 +321,10 @@ namespace Proba
             return newPath;
         }
 
-
-
         public List<SubFolderRule> GetSubFolderRules()
         {
-            // Повертаємо копію списку, щоб уникнути зовнішніх змін оригінальних правил
             if (_allSubFolderRules == null)
             {
-                // На випадок, якщо завантаження не вдалося, повертаємо порожній список.
                 return new List<SubFolderRule>();
             }
             return new List<SubFolderRule>(_allSubFolderRules);
@@ -353,48 +334,30 @@ namespace Proba
         {
             string fileNameWithoutExt = Path.GetFileNameWithoutExtension(fileName);
 
-            // 1. Прибираємо префікс "+ "
             if (fileNameWithoutExt.StartsWith("+ "))
             {
                 fileNameWithoutExt = fileNameWithoutExt.Substring(2);
             }
 
-            // 2. Знаходимо перше підкреслення
             int firstUnderscoreIndex = fileNameWithoutExt.IndexOf('_');
 
             if (firstUnderscoreIndex > 0)
             {
-                // Повертаємо лише частину до першого підкреслення (наприклад, '115 омбр')
                 return fileNameWithoutExt.Substring(0, firstUnderscoreIndex).Trim();
             }
 
-            // Якщо підкреслення немає, повертаємо очищене ім'я
             return fileNameWithoutExt.Trim();
         }
 
         public string GetNewRenamedPath(string originalPath, string newSubfolderName, string targetRootPath)
         {
-            // 1. Отримуємо базове ім'я: '115 омбр'
             string baseName = GetBaseNameWithoutOldSuffix(Path.GetFileName(originalPath));
-
             string extension = Path.GetExtension(originalPath);
-
-            // 2. Формуємо нове ім'я: '115 омбр_Супровід.docx'
             string newFileName = $"{baseName}_{newSubfolderName}{extension}";
-
-            // 3. Формуємо повний шлях до цільової папки
-            // Припускається, що finalDestFolder = Path.Combine(targetRootPath, newSubfolderName)
             string fullDestPath = Path.Combine(targetRootPath, newSubfolderName, newFileName);
-
-            // 4. Забезпечуємо унікальність (на випадок, якщо такий файл вже є)
-            // Наприклад: '115 омбр_Супровід (1).docx'
             return GetUniqueFilePath(fullDestPath);
         }
     }
-    // Кінець FileProcessor
-
-    // --- КЛАСИ ДЛЯ КОНФІГУРАЦІЇ (Без змін) ---
-
 
     public class SubFolderRule
     {
@@ -407,6 +370,4 @@ namespace Proba
         public string Name { get; set; }
         public List<string> Keywords { get; set; }
     }
-
-
 }

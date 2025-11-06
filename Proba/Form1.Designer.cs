@@ -28,6 +28,7 @@
         /// </summary>
         private void InitializeComponent()
         {
+            System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(Form1));
             this.btnSelectFolder = new System.Windows.Forms.Button();
             this.lvFiles = new System.Windows.Forms.ListView();
             this.lvLog = new System.Windows.Forms.ListView();
@@ -82,7 +83,7 @@
             this.cbArchiveSource.AutoSize = true;
             this.cbArchiveSource.Checked = true;
             this.cbArchiveSource.CheckState = System.Windows.Forms.CheckState.Checked;
-            this.cbArchiveSource.Location = new System.Drawing.Point(774, 16);
+            this.cbArchiveSource.Location = new System.Drawing.Point(1086, 12);
             this.cbArchiveSource.Name = "cbArchiveSource";
             this.cbArchiveSource.Size = new System.Drawing.Size(129, 17);
             this.cbArchiveSource.TabIndex = 13;
@@ -106,7 +107,7 @@
             this.btnApplyChanges.Name = "btnApplyChanges";
             this.btnApplyChanges.Size = new System.Drawing.Size(192, 30);
             this.btnApplyChanges.TabIndex = 17;
-            this.btnApplyChanges.Text = "Застосувати зміни";
+            this.btnApplyChanges.Text = "Зберегти зміни";
             this.btnApplyChanges.UseVisualStyleBackColor = true;
             this.btnApplyChanges.Click += new System.EventHandler(this.btnApplyChanges_Click);
             // 
@@ -120,7 +121,7 @@
             // rbFileOperationNone
             // 
             this.rbFileOperationNone.AutoSize = true;
-            this.rbFileOperationNone.Location = new System.Drawing.Point(249, 4);
+            this.rbFileOperationNone.Location = new System.Drawing.Point(190, 4);
             this.rbFileOperationNone.Name = "rbFileOperationNone";
             this.rbFileOperationNone.Size = new System.Drawing.Size(93, 17);
             this.rbFileOperationNone.TabIndex = 7;
@@ -130,7 +131,7 @@
             // rbFileOperationCopy
             // 
             this.rbFileOperationCopy.AutoSize = true;
-            this.rbFileOperationCopy.Location = new System.Drawing.Point(132, 4);
+            this.rbFileOperationCopy.Location = new System.Drawing.Point(107, 4);
             this.rbFileOperationCopy.Name = "rbFileOperationCopy";
             this.rbFileOperationCopy.Size = new System.Drawing.Size(77, 17);
             this.rbFileOperationCopy.TabIndex = 6;
@@ -156,7 +157,7 @@
             this.panel1.Controls.Add(this.rbFileOperationNone);
             this.panel1.Location = new System.Drawing.Point(25, 45);
             this.panel1.Name = "panel1";
-            this.panel1.Size = new System.Drawing.Size(368, 28);
+            this.panel1.Size = new System.Drawing.Size(290, 28);
             this.panel1.TabIndex = 11;
             // 
             // flowLayoutPanelFolders
@@ -225,7 +226,7 @@
             this.btnPrintAndSort.Name = "btnPrintAndSort";
             this.btnPrintAndSort.Size = new System.Drawing.Size(192, 30);
             this.btnPrintAndSort.TabIndex = 24;
-            this.btnPrintAndSort.Text = "Пічать";
+            this.btnPrintAndSort.Text = "Друк";
             this.btnPrintAndSort.UseVisualStyleBackColor = true;
             this.btnPrintAndSort.Click += new System.EventHandler(this.btnPrintAndSort_Click);
             // 
@@ -250,8 +251,9 @@
             this.Controls.Add(this.lvFiles);
             this.Controls.Add(this.btnSelectFolder);
             this.Controls.Add(this.txtTargetFolder);
+            this.Icon = ((System.Drawing.Icon)(resources.GetObject("$this.Icon")));
             this.Name = "Form1";
-            this.Text = "Form1";
+            this.Text = "HELPER";
             this.panel1.ResumeLayout(false);
             this.panel1.PerformLayout();
             this.ResumeLayout(false);
