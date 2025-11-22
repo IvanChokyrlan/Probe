@@ -2,68 +2,87 @@
 using System.Drawing;
 using System.Drawing.Printing;
 using System.Windows.Forms;
+using Proba; // 🚀 ВАЖЛИВО: Додано using Proba, щоб бачити UserSettings
 
-namespace YourProjectNamespace // Замініть на ваш реальний простір імен
+namespace YourProjectNamespace
 {
     public partial class PrintOptionsForm : Form
     {
-        // 🚀 Публічна властивість для повернення результатів
         public PrinterSettings SelectedSettings { get; private set; }
+        public bool FirstPageOnly { get; private set; }
 
-        public PrintOptionsForm()
+        // Елементи керування
+        private ComboBox printerComboBox;
+        private RadioButton duplexNone;
+        private RadioButton duplexVertical;
+        private RadioButton duplexHorizontal;
+        private CheckBox chkFirstPageOnly;
+
+        private UserSettings _settings; // Поле для налаштувань
+
+        // --- ОНОВЛЕНИЙ КОНСТРУКТОР ---
+        public PrintOptionsForm(UserSettings settings)
         {
-            InitializeComponent(); // Викликається для ініціалізації елементів форми
-
-            // --- Налаштування за замовчуванням ---
+            _settings = settings;
             SelectedSettings = new PrinterSettings();
 
-            // ✅ Встановлюємо двосторонній вертикальний друк за замовчуванням
-            Duplex defaultDuplex = Duplex.Vertical;
+            // --- Завантажуємо збережені налаштування ---
+            Duplex defaultDuplex = _settings.DefaultDuplex;
+            string defaultPrinterName = _settings.DefaultPrinterName;
+            bool defaultFirstPage = _settings.DefaultFirstPageOnly;
+            // -----------------------------------------
 
-            // Отримуємо системний принтер за замовчуванням
-            string defaultPrinterName = SelectedSettings.PrinterName;
+            InitializeComponent();
 
-            // --- Створення елементів (як було в оригіналі, але тут вони створюються у формі) ---
+            // --- Ручна побудова інтерфейсу (як у вашому коді) ---
             this.Text = "Налаштування друку";
-            this.Size = new Size(400, 250);
+            this.Size = new Size(400, 290);
             this.StartPosition = FormStartPosition.CenterParent;
             this.FormBorderStyle = FormBorderStyle.FixedDialog;
             this.MaximizeBox = false;
             this.MinimizeBox = false;
 
-            // ComboBox для вибору принтера
             Label printerLabel = new Label() { Text = "Принтер:", Left = 20, Top = 20, Width = 80 };
-            ComboBox printerComboBox = new ComboBox() { Left = 120, Top = 20, Width = 250, DropDownStyle = ComboBoxStyle.DropDownList };
+            printerComboBox = new ComboBox() { Left = 120, Top = 20, Width = 250, DropDownStyle = ComboBoxStyle.DropDownList };
 
-            // GroupBox для вибору двостороннього друку
             GroupBox duplexGroup = new GroupBox() { Text = "Двосторонній друк", Left = 20, Top = 60, Width = 350, Height = 80 };
 
-            RadioButton duplexNone = new RadioButton() { Text = "Односторонній", Left = 10, Top = 20, Width = 100, Checked = (defaultDuplex == Duplex.Simplex) };
-            RadioButton duplexVertical = new RadioButton() { Text = "Двосторонній (вертикальний)", Left = 10, Top = 45, Width = 180, Checked = (defaultDuplex == Duplex.Vertical) };
-            RadioButton duplexHorizontal = new RadioButton() { Text = "Двосторонній (горизонтальний)", Left = 200, Top = 20, Width = 180, Checked = (defaultDuplex == Duplex.Horizontal) };
+            duplexNone = new RadioButton() { Text = "Односторонній", Left = 10, Top = 20, Width = 100, Checked = (defaultDuplex == Duplex.Simplex) };
+            duplexVertical = new RadioButton() { Text = "Двосторонній (вертикальний)", Left = 10, Top = 45, Width = 180, Checked = (defaultDuplex == Duplex.Vertical) };
+            duplexHorizontal = new RadioButton() { Text = "Двосторонній (горизонтальний)", Left = 200, Top = 20, Width = 180, Checked = (defaultDuplex == Duplex.Horizontal) };
 
-            // Кнопки
-            Button okButton = new Button() { Text = "Друк", Left = 140, Top = 160, Width = 80 };
-            Button cancelButton = new Button() { Text = "Скасувати", Left = 230, Top = 160, Width = 80 };
+            chkFirstPageOnly = new CheckBox()
+            {
+                Text = "Друк тільки першої сторінки (ігнорувати ліміти)",
+                Left = 20,
+                Top = 155,
+                Width = 350,
+                AutoSize = true,
+                Checked = defaultFirstPage // Використовуємо збережене
+            };
 
-            // Заповнюємо список принтерів та встановлюємо за замовчуванням
+            Button okButton = new Button() { Text = "Друк", Left = 140, Top = 195, Width = 80, DialogResult = DialogResult.OK };
+            Button cancelButton = new Button() { Text = "Скасувати", Left = 230, Top = 195, Width = 80, DialogResult = DialogResult.Cancel };
+
+            // Завантаження принтерів
             int defaultIndex = -1;
             int i = 0;
             foreach (string printer in PrinterSettings.InstalledPrinters)
             {
                 printerComboBox.Items.Add(printer);
+                // Використовуємо збережений принтер
                 if (printer == defaultPrinterName)
                     defaultIndex = i;
                 i++;
             }
+
             if (printerComboBox.Items.Count > 0)
                 printerComboBox.SelectedIndex = (defaultIndex != -1) ? defaultIndex : 0;
 
-            // --- Обробники подій та логіка збереження ---
             okButton.Click += (s, args) =>
             {
-                // Зберігаємо вибрані налаштування перед закриттям
                 SelectedSettings.PrinterName = printerComboBox.SelectedItem?.ToString();
+                FirstPageOnly = chkFirstPageOnly.Checked;
 
                 if (duplexVertical.Checked)
                     SelectedSettings.Duplex = Duplex.Vertical;
@@ -72,15 +91,17 @@ namespace YourProjectNamespace // Замініть на ваш реальний 
                 else
                     SelectedSettings.Duplex = Duplex.Simplex;
 
-                this.DialogResult = DialogResult.OK;
+                // --- ОНОВЛЮЄМО ОБ'ЄКТ НАЛАШТУВАНЬ ---
+                _settings.DefaultPrinterName = SelectedSettings.PrinterName;
+                _settings.DefaultDuplex = SelectedSettings.Duplex;
+                _settings.DefaultFirstPageOnly = FirstPageOnly;
             };
-            cancelButton.Click += (s, args) => { this.DialogResult = DialogResult.Cancel; };
 
-            // Додаємо елементи на форму
             duplexGroup.Controls.AddRange(new Control[] { duplexNone, duplexVertical, duplexHorizontal });
-            this.Controls.AddRange(new Control[] {
-                printerLabel, printerComboBox, duplexGroup, okButton, cancelButton
-            });
+            this.Controls.AddRange(new Control[] { printerLabel, printerComboBox, duplexGroup, chkFirstPageOnly, okButton, cancelButton });
+
+            this.AcceptButton = okButton;
+            this.CancelButton = cancelButton;
         }
     }
 }

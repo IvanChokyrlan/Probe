@@ -5,11 +5,14 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Text;
 using Newtonsoft.Json;
-// using Aspose.Cells.Rendering; // ⬅️ ВИДАЛЕНО: Не використовується
+// using Aspose.Cells.Rendering; // ⬅️ ВИДАЛЕНО
 
 namespace Proba
 {
-    // ... (Enums, Delegate - без змін) ...
+    // -----------------------------------------------------------------
+    // ПЕРЕРАХУВАННЯ (ENUMS)
+    // -----------------------------------------------------------------
+
     public enum FileOperationMode
     {
         None,
@@ -24,12 +27,62 @@ namespace Proba
 
     public delegate void LogEventHandler(string message);
 
+    // -----------------------------------------------------------------
+    // === КЛАС ДЛЯ ЗБЕРЕЖЕННЯ НАЛАШТУВАНЬ ===
+    // -----------------------------------------------------------------
+
+    public class OrgOptions
+    {
+        public bool Option1 { get; set; }
+        public bool Option2 { get; set; }
+        public bool Option3 { get; set; }
+    }
+
+    public class UserSettings
+    {
+        // Налаштування з Form1
+        public string LastTargetPath { get; set; }
+        public FileOperationMode LastFileOperation { get; set; }
+        public bool LastArchiveSourceState { get; set; }
+
+        // Налаштування за замовчуванням для PrintOptionsForm
+        public string DefaultPrinterName { get; set; }
+        public System.Drawing.Printing.Duplex DefaultDuplex { get; set; }
+        public bool DefaultFirstPageOnly { get; set; }
+
+        public Dictionary<string, OrgOptions> OrganizationPreferences { get; set; }
+
+        /// <summary>
+        /// Конструктор, який встановлює "заводські" налаштування
+        /// </summary>
+        public UserSettings()
+        {
+            LastTargetPath = string.Empty;
+            LastFileOperation = FileOperationMode.Move; // Стандартно
+            LastArchiveSourceState = false;
+
+            // Налаштування друку за замовчуванням
+            DefaultPrinterName = null;
+            DefaultDuplex = System.Drawing.Printing.Duplex.Simplex; // Односторонній
+            DefaultFirstPageOnly = false;
+
+            OrganizationPreferences = new Dictionary<string, OrgOptions>();
+
+        }
+    }
+
+
     public class FileProcessor
     {
         public event LogEventHandler OnLogMessage;
 
         public const string OTHER_FOLDER = "Інше";
+
+        // --- НАЛАШТУВАННЯ ---
         private const string SettingsFileName = "sorter_settings.json";
+        private readonly string _settingsFilePath;
+        public UserSettings Settings { get; private set; }
+        // --------------------
 
         private List<SubFolderRule> _allSubFolderRules;
         private List<OrganizationRule> _allOrganizationRules;
@@ -41,49 +94,72 @@ namespace Proba
             OnLogMessage?.Invoke(message);
         }
 
-        // ... (Конструктор, LoadLastInputPath, SaveLastInputPath, LoadConfiguration, LoadOrganizationRules, LoadTemplateSamples, GetOrganizationByContent, GetSubFolderByContent - залишаються без змін) ...
-
+        public List<string> GetOrganizationNames()
+        {
+            if (_allOrganizationRules == null) return new List<string>();
+            return _allOrganizationRules.Select(r => r.Name).OrderBy(n => n).ToList();
+        }
         public FileProcessor()
         {
             Log("Ініціалізація FileProcessor...");
+
+            // Ініціалізація шляху до налаштувань
+            _settingsFilePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, SettingsFileName);
+
+            // Завантаження налаштувань
+            Settings = LoadSettings();
+
             LoadConfiguration();
             LoadOrganizationRules();
             LoadTemplateSamples();
             Log("Ініціалізація FileProcessor завершена.");
         }
 
-        public string LoadLastInputPath()
+        // -----------------------------------------------------------------
+        // === МЕТОДИ ЗАВАНТАЖЕННЯ ТА ЗБЕРЕЖЕННЯ НАЛАШТУВАНЬ ===
+        // -----------------------------------------------------------------
+
+        public UserSettings LoadSettings()
         {
             try
             {
-                string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, SettingsFileName);
-                if (File.Exists(path))
+                if (File.Exists(_settingsFilePath))
                 {
-                    var settings = JsonConvert.DeserializeObject<dynamic>(File.ReadAllText(path));
-                    return settings?.LastInputPath?.ToString();
+                    string json = File.ReadAllText(_settingsFilePath);
+                    var settings = JsonConvert.DeserializeObject<UserSettings>(json);
+                    Log("✅ Налаштування користувача завантажено.");
+                    return settings ?? new UserSettings();
+                }
+                else
+                {
+                    Log("ℹ️ Файл налаштувань не знайдено. Використовуються стандартні.");
+                    return new UserSettings();
                 }
             }
             catch (Exception ex)
             {
-                Log($"❌ Помилка завантаження останнього шляху: {ex.Message}");
+                Log($"❌ Помилка завантаження налаштувань: {ex.Message}. Скинуто до стандартних.");
+                return new UserSettings();
             }
-            return null;
         }
 
-        public void SaveLastInputPath(string path)
+        public void SaveSettings()
         {
             try
             {
-                string filePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, SettingsFileName);
-                var settings = new { LastInputPath = path };
-                File.WriteAllText(filePath, JsonConvert.SerializeObject(settings, Formatting.Indented));
-                Log($"✅ Останній шлях збережено: {path}");
+                string json = JsonConvert.SerializeObject(Settings, Formatting.Indented);
+                File.WriteAllText(_settingsFilePath, json);
+                // Log("✅ Налаштування збережено."); 
             }
             catch (Exception ex)
             {
-                Log($"❌ Помилка збереження останнього шляху: {ex.Message}");
+                Log($"❌ Помилка збереження налаштувань: {ex.Message}");
             }
         }
+
+        // -----------------------------------------------------------------
+        // ... (Решта методів без змін: LoadConfiguration, LoadOrganizationRules, GetOrganizationByContent...) ...
+        // -----------------------------------------------------------------
 
         private void LoadConfiguration()
         {
@@ -174,17 +250,15 @@ namespace Proba
             foreach (var rule in _allOrganizationRules)
             {
                 int currentScore = 0;
-
                 foreach (string keyword in rule.Keywords)
                 {
                     string normalizedKeyword = keyword.Trim().ToLowerInvariant();
                     string pattern = @"\b" + Regex.Escape(normalizedKeyword) + @"\b";
-
                     int matches = Regex.Matches(content, pattern).Count;
                     currentScore += matches;
                 }
 
-                Log($"    Організація '{rule.Name}': Загальний бал = {currentScore}");
+                Log($"    Організація '{rule.Name}': Загальний бал = {currentScore}");
 
                 if (currentScore > maxScore)
                 {
@@ -205,11 +279,7 @@ namespace Proba
 
         public SubFolderRule GetSubFolderByContent(string content, SortingMode mode)
         {
-            if (!_templatesLoaded)
-            {
-                LoadTemplateSamples();
-            }
-
+            if (!_templatesLoaded) LoadTemplateSamples();
             if (string.IsNullOrWhiteSpace(content)) return null;
 
             string normalizedContent = content.ToLower();
@@ -227,48 +297,41 @@ namespace Proba
 
                         if (Regex.IsMatch(normalizedContent, pattern))
                         {
-                            Log($"    ✅ Тип визначено (Статичне Ключове слово): {subRule.FolderName} (Ключ: '{keyword}').");
+                            Log($"    ✅ Тип визначено (Статичне Ключове слово): {subRule.FolderName} (Ключ: '{keyword}').");
                             return subRule;
                         }
                     }
                 }
             }
 
-            Log("    ❌ Тип не визначено. Буде використано 'Інше'.");
+            Log("    ❌ Тип не визначено. Буде використано 'Інше'.");
             return null;
         }
 
-
-        // 💡 СПРОЩЕННЯ: Використовуємо File.ReadAllText для .txt
         public string GetFileTextContent(string filePath)
         {
             if (!File.Exists(filePath)) return string.Empty;
-
             string extension = Path.GetExtension(filePath).ToLowerInvariant();
 
             try
             {
                 switch (extension)
                 {
-                    // A. MS Word & ODT (Текстові документи)
                     case ".docx":
                     case ".doc":
                     case ".odt":
                         var wordDoc = new Aspose.Words.Document(filePath);
                         return wordDoc.GetText();
 
-                    // B. MS Excel & ODS (Табличні документи)
                     case ".xlsx":
                     case ".xls":
                     case ".csv":
                     case ".ods":
                         var workbook = new Aspose.Cells.Workbook(filePath);
                         var excelText = new StringBuilder();
-
                         foreach (Aspose.Cells.Worksheet sheet in workbook.Worksheets)
                         {
                             if (sheet.Cells.MaxDataRow < 0 || sheet.Cells.MaxDataColumn < 0) continue;
-
                             for (int r = 0; r <= sheet.Cells.MaxDataRow; r++)
                             {
                                 for (int c = 0; c <= sheet.Cells.MaxDataColumn; c++)
@@ -281,10 +344,8 @@ namespace Proba
                         }
                         return excelText.ToString();
 
-                    // C. Простий текст
                     case ".txt":
-                        // Використовуємо стандартний метод, це надійніше
-                        return File.ReadAllText(filePath, Encoding.Default); // Encoding.Default для сумісності з різними кодуваннями
+                        return File.ReadAllText(filePath, Encoding.Default);
 
                     default:
                         return string.Empty;
@@ -296,8 +357,6 @@ namespace Proba
                 return string.Empty;
             }
         }
-
-        // ... (GetUniqueFilePath, GetSubFolderRules, GetBaseNameWithoutOldSuffix, GetNewRenamedPath та класи Rule - залишаються без змін) ...
 
         public string GetUniqueFilePath(string filePath)
         {
@@ -333,19 +392,9 @@ namespace Proba
         private string GetBaseNameWithoutOldSuffix(string fileName)
         {
             string fileNameWithoutExt = Path.GetFileNameWithoutExtension(fileName);
-
-            if (fileNameWithoutExt.StartsWith("+ "))
-            {
-                fileNameWithoutExt = fileNameWithoutExt.Substring(2);
-            }
-
+            if (fileNameWithoutExt.StartsWith("+ ")) fileNameWithoutExt = fileNameWithoutExt.Substring(2);
             int firstUnderscoreIndex = fileNameWithoutExt.IndexOf('_');
-
-            if (firstUnderscoreIndex > 0)
-            {
-                return fileNameWithoutExt.Substring(0, firstUnderscoreIndex).Trim();
-            }
-
+            if (firstUnderscoreIndex > 0) return fileNameWithoutExt.Substring(0, firstUnderscoreIndex).Trim();
             return fileNameWithoutExt.Trim();
         }
 
@@ -357,7 +406,56 @@ namespace Proba
             string fullDestPath = Path.Combine(targetRootPath, newSubfolderName, newFileName);
             return GetUniqueFilePath(fullDestPath);
         }
+
+        public void SaveSubFolderRules(List<SubFolderRule> rules)
+        {
+            try
+            {
+                _allSubFolderRules = rules; // Оновлюємо в пам'яті
+                string jsonPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SubFolderRules.json");
+                string json = JsonConvert.SerializeObject(rules, Formatting.Indented);
+                File.WriteAllText(jsonPath, json);
+                Log("✅ Правила підпапок оновлено та збережено.");
+            }
+            catch (Exception ex)
+            {
+                Log($"❌ Помилка збереження SubFolderRules: {ex.Message}");
+            }
+        }
+
+
+        public void SaveOrganizationRules(List<OrganizationRule> rules)
+        {
+            try
+            {
+                _allOrganizationRules = rules; // Оновлюємо в пам'яті
+                string jsonPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "OrganizationRules.json");
+                string json = JsonConvert.SerializeObject(rules, Formatting.Indented);
+                File.WriteAllText(jsonPath, json);
+                Log("✅ Правила організацій оновлено та збережено.");
+            }
+            catch (Exception ex)
+            {
+                Log($"❌ Помилка збереження OrganizationRules: {ex.Message}");
+            }
+        }
+
+        public List<SubFolderRule> GetSubFolderRulesCopy()
+        {
+            string json = JsonConvert.SerializeObject(_allSubFolderRules);
+            return JsonConvert.DeserializeObject<List<SubFolderRule>>(json) ?? new List<SubFolderRule>();
+        }
+
+        public List<OrganizationRule> GetOrganizationRulesCopy()
+        {
+            string json = JsonConvert.SerializeObject(_allOrganizationRules);
+            return JsonConvert.DeserializeObject<List<OrganizationRule>>(json) ?? new List<OrganizationRule>();
+        }
+
+
     }
+
+    // --- КЛАСИ ДЛЯ КОНФІГУРАЦІЇ ---
 
     public class SubFolderRule
     {

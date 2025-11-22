@@ -8,12 +8,13 @@
     <OutputType>WinExe</OutputType>
     <RootNamespace>Proba</RootNamespace>
     <AssemblyName>Proba</AssemblyName>
-    <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
+    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
     <FileAlignment>512</FileAlignment>
-    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
     <Deterministic>true</Deterministic>
     <NuGetPackageImportStamp>
     </NuGetPackageImportStamp>
+    <TargetFrameworkProfile />
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
     <PlatformTarget>AnyCPU</PlatformTarget>
@@ -120,11 +121,17 @@
     <Compile Include="Form1.Designer.cs">
       <DependentUpon>Form1.cs</DependentUpon>
     </Compile>
-    <Compile Include="Form2.cs">
+    <Compile Include="OrgSettingsForm.cs">
       <SubType>Form</SubType>
     </Compile>
-    <Compile Include="Form2.Designer.cs">
-      <DependentUpon>Form2.cs</DependentUpon>
+    <Compile Include="OrgSettingsForm.Designer.cs">
+      <DependentUpon>OrgSettingsForm.cs</DependentUpon>
+    </Compile>
+    <Compile Include="SelectFolderForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="SelectFolderForm.Designer.cs">
+      <DependentUpon>SelectFolderForm.cs</DependentUpon>
     </Compile>
     <Compile Include="PrintOptionsForm.cs">
       <SubType>Form</SubType>
@@ -134,11 +141,17 @@
     </Compile>
     <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
+    <Compile Include="RulesEditorForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="RulesEditorForm.Designer.cs">
+      <DependentUpon>RulesEditorForm.cs</DependentUpon>
+    </Compile>
     <EmbeddedResource Include="Form1.resx">
       <DependentUpon>Form1.cs</DependentUpon>
     </EmbeddedResource>
-    <EmbeddedResource Include="Form2.resx">
-      <DependentUpon>Form2.cs</DependentUpon>
+    <EmbeddedResource Include="SelectFolderForm.resx">
+      <DependentUpon>SelectFolderForm.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="PrintOptionsForm.resx">
       <DependentUpon>PrintOptionsForm.cs</DependentUpon>
@@ -151,7 +164,11 @@
     <Compile Include="Properties\Resources.Designer.cs">
       <AutoGen>True</AutoGen>
       <DependentUpon>Resources.resx</DependentUpon>
+      <DesignTime>True</DesignTime>
     </Compile>
+    <EmbeddedResource Include="RulesEditorForm.resx">
+      <DependentUpon>RulesEditorForm.cs</DependentUpon>
+    </EmbeddedResource>
     <None Include="SubFolderRules.json">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
