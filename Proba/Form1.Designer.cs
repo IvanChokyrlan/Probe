@@ -16,7 +16,6 @@
         {
             System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(Form1));
             this.btnSelectFolder = new System.Windows.Forms.Button();
-            this.lvFiles = new System.Windows.Forms.ListView();
             this.lvLog = new System.Windows.Forms.ListView();
             this.cbArchiveSource = new System.Windows.Forms.CheckBox();
             this.lvSourceFiles = new System.Windows.Forms.ListView();
@@ -41,14 +40,34 @@
             this.lblNavDate = new System.Windows.Forms.Label();
             this.btnNavBack = new System.Windows.Forms.Button();
             this.btnExtraOptions = new System.Windows.Forms.Button();
-            this.tabControl1 = new System.Windows.Forms.TabControl();
-            this.tabPage1 = new System.Windows.Forms.TabPage();
-            this.tabPage2 = new System.Windows.Forms.TabPage();
+            this.tabControl2 = new System.Windows.Forms.TabControl();
+            this.page711 = new System.Windows.Forms.TabPage();
+            this.dgvTab1 = new System.Windows.Forms.DataGridView();
+            this.colOrg1 = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            this.colCheck1 = new System.Windows.Forms.DataGridViewCheckBoxColumn();
+            this.page75tfd = new System.Windows.Forms.TabPage();
+            this.dgvTab2 = new System.Windows.Forms.DataGridView();
+            this.colOrg2 = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            this.colCheck2 = new System.Windows.Forms.DataGridViewCheckBoxColumn();
+            this.colDate2 = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            this.pageOther = new System.Windows.Forms.TabPage();
+            this.dgvTab3 = new System.Windows.Forms.DataGridView();
+            this.colOrg3 = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            this.colCheck3 = new System.Windows.Forms.DataGridViewCheckBoxColumn();
+            this.colDate3 = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            this.chkTaskSelectAll = new System.Windows.Forms.CheckBox();
+            this.page = new System.Windows.Forms.TabPage();
+            this.lvFiles = new System.Windows.Forms.ListView();
             this.panel1.SuspendLayout();
             this.panelNavigation.SuspendLayout();
-            this.tabControl1.SuspendLayout();
-            this.tabPage1.SuspendLayout();
-            this.tabPage2.SuspendLayout();
+            this.tabControl2.SuspendLayout();
+            this.page711.SuspendLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.dgvTab1)).BeginInit();
+            this.page75tfd.SuspendLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.dgvTab2)).BeginInit();
+            this.pageOther.SuspendLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.dgvTab3)).BeginInit();
+            this.page.SuspendLayout();
             this.SuspendLayout();
             // 
             // btnSelectFolder
@@ -61,21 +80,13 @@
             this.btnSelectFolder.UseVisualStyleBackColor = true;
             this.btnSelectFolder.Click += new System.EventHandler(this.btnSelectFolder_Click);
             // 
-            // lvFiles
-            // 
-            this.lvFiles.HideSelection = false;
-            this.lvFiles.Location = new System.Drawing.Point(0, 0);
-            this.lvFiles.Name = "lvFiles";
-            this.lvFiles.Size = new System.Drawing.Size(456, 454);
-            this.lvFiles.TabIndex = 3;
-            this.lvFiles.UseCompatibleStateImageBehavior = false;
-            // 
             // lvLog
             // 
+            this.lvLog.Dock = System.Windows.Forms.DockStyle.Fill;
             this.lvLog.HideSelection = false;
-            this.lvLog.Location = new System.Drawing.Point(0, 0);
+            this.lvLog.Location = new System.Drawing.Point(3, 3);
             this.lvLog.Name = "lvLog";
-            this.lvLog.Size = new System.Drawing.Size(456, 454);
+            this.lvLog.Size = new System.Drawing.Size(513, 458);
             this.lvLog.TabIndex = 4;
             this.lvLog.UseCompatibleStateImageBehavior = false;
             // 
@@ -84,7 +95,7 @@
             this.cbArchiveSource.AutoSize = true;
             this.cbArchiveSource.Checked = true;
             this.cbArchiveSource.CheckState = System.Windows.Forms.CheckState.Checked;
-            this.cbArchiveSource.Location = new System.Drawing.Point(289, 5);
+            this.cbArchiveSource.Location = new System.Drawing.Point(287, 5);
             this.cbArchiveSource.Name = "cbArchiveSource";
             this.cbArchiveSource.Size = new System.Drawing.Size(129, 17);
             this.cbArchiveSource.TabIndex = 13;
@@ -116,7 +127,7 @@
             // 
             this.txtTargetFolder.Location = new System.Drawing.Point(132, 15);
             this.txtTargetFolder.Name = "txtTargetFolder";
-            this.txtTargetFolder.Size = new System.Drawing.Size(452, 20);
+            this.txtTargetFolder.Size = new System.Drawing.Size(312, 20);
             this.txtTargetFolder.TabIndex = 1;
             // 
             // rbFileOperationNone
@@ -171,7 +182,7 @@
             // 
             // btnRefresh
             // 
-            this.btnRefresh.Location = new System.Drawing.Point(590, 13);
+            this.btnRefresh.Location = new System.Drawing.Point(582, 13);
             this.btnRefresh.Name = "btnRefresh";
             this.btnRefresh.Size = new System.Drawing.Size(75, 23);
             this.btnRefresh.TabIndex = 19;
@@ -181,7 +192,7 @@
             // 
             // btnOpenTarget
             // 
-            this.btnOpenTarget.Location = new System.Drawing.Point(590, 46);
+            this.btnOpenTarget.Location = new System.Drawing.Point(560, 41);
             this.btnOpenTarget.Name = "btnOpenTarget";
             this.btnOpenTarget.Size = new System.Drawing.Size(97, 23);
             this.btnOpenTarget.TabIndex = 20;
@@ -234,7 +245,7 @@
             // 
             // btnEditRules
             // 
-            this.btnEditRules.Location = new System.Drawing.Point(458, 45);
+            this.btnEditRules.Location = new System.Drawing.Point(450, 13);
             this.btnEditRules.Name = "btnEditRules";
             this.btnEditRules.Size = new System.Drawing.Size(126, 23);
             this.btnEditRules.TabIndex = 25;
@@ -251,9 +262,9 @@
             this.panelNavigation.Controls.Add(this.btnNavForward);
             this.panelNavigation.Controls.Add(this.lblNavDate);
             this.panelNavigation.Controls.Add(this.btnNavBack);
-            this.panelNavigation.Location = new System.Drawing.Point(725, 13);
+            this.panelNavigation.Location = new System.Drawing.Point(747, 15);
             this.panelNavigation.Name = "panelNavigation";
-            this.panelNavigation.Size = new System.Drawing.Size(490, 44);
+            this.panelNavigation.Size = new System.Drawing.Size(468, 44);
             this.panelNavigation.TabIndex = 26;
             this.panelNavigation.Visible = false;
             // 
@@ -261,7 +272,7 @@
             // 
             this.btnNavOpenFile.BackColor = System.Drawing.Color.LightYellow;
             this.btnNavOpenFile.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.btnNavOpenFile.Location = new System.Drawing.Point(383, 7);
+            this.btnNavOpenFile.Location = new System.Drawing.Point(349, 5);
             this.btnNavOpenFile.Name = "btnNavOpenFile";
             this.btnNavOpenFile.Size = new System.Drawing.Size(100, 30);
             this.btnNavOpenFile.TabIndex = 4;
@@ -272,7 +283,7 @@
             // 
             this.btnNavOpenSource.BackColor = System.Drawing.Color.AliceBlue;
             this.btnNavOpenSource.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.btnNavOpenSource.Location = new System.Drawing.Point(277, 7);
+            this.btnNavOpenSource.Location = new System.Drawing.Point(243, 5);
             this.btnNavOpenSource.Name = "btnNavOpenSource";
             this.btnNavOpenSource.Size = new System.Drawing.Size(100, 30);
             this.btnNavOpenSource.TabIndex = 3;
@@ -281,7 +292,7 @@
             // 
             // btnNavForward
             // 
-            this.btnNavForward.Location = new System.Drawing.Point(231, 6);
+            this.btnNavForward.Location = new System.Drawing.Point(197, 5);
             this.btnNavForward.Name = "btnNavForward";
             this.btnNavForward.Size = new System.Drawing.Size(40, 30);
             this.btnNavForward.TabIndex = 2;
@@ -291,16 +302,16 @@
             // lblNavDate
             // 
             this.lblNavDate.Font = new System.Drawing.Font("Segoe UI", 10F, System.Drawing.FontStyle.Bold);
-            this.lblNavDate.Location = new System.Drawing.Point(52, 6);
+            this.lblNavDate.Location = new System.Drawing.Point(62, 5);
             this.lblNavDate.Name = "lblNavDate";
-            this.lblNavDate.Size = new System.Drawing.Size(173, 30);
+            this.lblNavDate.Size = new System.Drawing.Size(129, 30);
             this.lblNavDate.TabIndex = 1;
             this.lblNavDate.Text = "Date Info";
             this.lblNavDate.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
             // 
             // btnNavBack
             // 
-            this.btnNavBack.Location = new System.Drawing.Point(6, 6);
+            this.btnNavBack.Location = new System.Drawing.Point(16, 6);
             this.btnNavBack.Name = "btnNavBack";
             this.btnNavBack.Size = new System.Drawing.Size(40, 30);
             this.btnNavBack.TabIndex = 0;
@@ -309,45 +320,186 @@
             // 
             // btnExtraOptions
             // 
-            this.btnExtraOptions.Location = new System.Drawing.Point(711, 63);
+            this.btnExtraOptions.Location = new System.Drawing.Point(450, 42);
             this.btnExtraOptions.Name = "btnExtraOptions";
             this.btnExtraOptions.Size = new System.Drawing.Size(97, 23);
             this.btnExtraOptions.TabIndex = 27;
-            this.btnExtraOptions.Text = "Відкрити папку";
+            this.btnExtraOptions.Text = "⚙️ Чек-лист";
             this.btnExtraOptions.UseVisualStyleBackColor = true;
             this.btnExtraOptions.Click += new System.EventHandler(this.btnExtraOptions_Click);
             // 
-            // tabControl1
+            // tabControl2
             // 
-            this.tabControl1.Controls.Add(this.tabPage1);
-            this.tabControl1.Controls.Add(this.tabPage2);
-            this.tabControl1.Location = new System.Drawing.Point(25, 155);
-            this.tabControl1.Name = "tabControl1";
-            this.tabControl1.SelectedIndex = 0;
-            this.tabControl1.Size = new System.Drawing.Size(464, 480);
-            this.tabControl1.TabIndex = 28;
+            this.tabControl2.Controls.Add(this.page);
+            this.tabControl2.Controls.Add(this.page711);
+            this.tabControl2.Controls.Add(this.page75tfd);
+            this.tabControl2.Controls.Add(this.pageOther);
+            this.tabControl2.Location = new System.Drawing.Point(688, 155);
+            this.tabControl2.Name = "tabControl2";
+            this.tabControl2.SelectedIndex = 0;
+            this.tabControl2.Size = new System.Drawing.Size(527, 490);
+            this.tabControl2.TabIndex = 29;
             // 
-            // tabPage1
+            // page711
             // 
-            this.tabPage1.Controls.Add(this.lvLog);
-            this.tabPage1.Location = new System.Drawing.Point(4, 22);
-            this.tabPage1.Name = "tabPage1";
-            this.tabPage1.Padding = new System.Windows.Forms.Padding(3);
-            this.tabPage1.Size = new System.Drawing.Size(456, 454);
-            this.tabPage1.TabIndex = 0;
-            this.tabPage1.Text = "tabPage1";
-            this.tabPage1.UseVisualStyleBackColor = true;
+            this.page711.Controls.Add(this.dgvTab1);
+            this.page711.Location = new System.Drawing.Point(4, 22);
+            this.page711.Name = "page711";
+            this.page711.Padding = new System.Windows.Forms.Padding(3);
+            this.page711.Size = new System.Drawing.Size(519, 464);
+            this.page711.TabIndex = 0;
+            this.page711.Text = "7.1.1";
+            this.page711.UseVisualStyleBackColor = true;
             // 
-            // tabPage2
+            // dgvTab1
             // 
-            this.tabPage2.Controls.Add(this.lvFiles);
-            this.tabPage2.Location = new System.Drawing.Point(4, 22);
-            this.tabPage2.Name = "tabPage2";
-            this.tabPage2.Padding = new System.Windows.Forms.Padding(3);
-            this.tabPage2.Size = new System.Drawing.Size(456, 454);
-            this.tabPage2.TabIndex = 1;
-            this.tabPage2.Text = "tabPage2";
-            this.tabPage2.UseVisualStyleBackColor = true;
+            this.dgvTab1.AllowUserToAddRows = false;
+            this.dgvTab1.AllowUserToDeleteRows = false;
+            this.dgvTab1.AutoSizeColumnsMode = System.Windows.Forms.DataGridViewAutoSizeColumnsMode.Fill;
+            this.dgvTab1.BackgroundColor = System.Drawing.Color.White;
+            this.dgvTab1.ColumnHeadersHeightSizeMode = System.Windows.Forms.DataGridViewColumnHeadersHeightSizeMode.AutoSize;
+            this.dgvTab1.Columns.AddRange(new System.Windows.Forms.DataGridViewColumn[] {
+            this.colOrg1,
+            this.colCheck1});
+            this.dgvTab1.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.dgvTab1.Location = new System.Drawing.Point(3, 3);
+            this.dgvTab1.Name = "dgvTab1";
+            this.dgvTab1.RowHeadersVisible = false;
+            this.dgvTab1.Size = new System.Drawing.Size(513, 458);
+            this.dgvTab1.TabIndex = 0;
+            // 
+            // colOrg1
+            // 
+            this.colOrg1.HeaderText = "Організація";
+            this.colOrg1.Name = "colOrg1";
+            this.colOrg1.ReadOnly = true;
+            // 
+            // colCheck1
+            // 
+            this.colCheck1.HeaderText = "Вик.";
+            this.colCheck1.Name = "colCheck1";
+            // 
+            // page75tfd
+            // 
+            this.page75tfd.Controls.Add(this.dgvTab2);
+            this.page75tfd.Location = new System.Drawing.Point(4, 22);
+            this.page75tfd.Name = "page75tfd";
+            this.page75tfd.Padding = new System.Windows.Forms.Padding(3);
+            this.page75tfd.Size = new System.Drawing.Size(519, 464);
+            this.page75tfd.TabIndex = 1;
+            this.page75tfd.Text = "7.5.тФД";
+            this.page75tfd.UseVisualStyleBackColor = true;
+            // 
+            // dgvTab2
+            // 
+            this.dgvTab2.AllowUserToAddRows = false;
+            this.dgvTab2.AllowUserToDeleteRows = false;
+            this.dgvTab2.AutoSizeColumnsMode = System.Windows.Forms.DataGridViewAutoSizeColumnsMode.Fill;
+            this.dgvTab2.BackgroundColor = System.Drawing.Color.White;
+            this.dgvTab2.ColumnHeadersHeightSizeMode = System.Windows.Forms.DataGridViewColumnHeadersHeightSizeMode.AutoSize;
+            this.dgvTab2.Columns.AddRange(new System.Windows.Forms.DataGridViewColumn[] {
+            this.colOrg2,
+            this.colCheck2,
+            this.colDate2});
+            this.dgvTab2.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.dgvTab2.Location = new System.Drawing.Point(3, 3);
+            this.dgvTab2.Name = "dgvTab2";
+            this.dgvTab2.RowHeadersVisible = false;
+            this.dgvTab2.Size = new System.Drawing.Size(513, 458);
+            this.dgvTab2.TabIndex = 0;
+            // 
+            // colOrg2
+            // 
+            this.colOrg2.HeaderText = "Організація";
+            this.colOrg2.Name = "colOrg2";
+            this.colOrg2.ReadOnly = true;
+            // 
+            // colCheck2
+            // 
+            this.colCheck2.HeaderText = "Вик.";
+            this.colCheck2.Name = "colCheck2";
+            // 
+            // colDate2
+            // 
+            this.colDate2.HeaderText = "Дата";
+            this.colDate2.Name = "colDate2";
+            this.colDate2.ReadOnly = true;
+            // 
+            // pageOther
+            // 
+            this.pageOther.Controls.Add(this.dgvTab3);
+            this.pageOther.Location = new System.Drawing.Point(4, 22);
+            this.pageOther.Name = "pageOther";
+            this.pageOther.Padding = new System.Windows.Forms.Padding(3);
+            this.pageOther.Size = new System.Drawing.Size(519, 464);
+            this.pageOther.TabIndex = 2;
+            this.pageOther.Text = "Інше";
+            this.pageOther.UseVisualStyleBackColor = true;
+            // 
+            // dgvTab3
+            // 
+            this.dgvTab3.AllowUserToAddRows = false;
+            this.dgvTab3.AllowUserToDeleteRows = false;
+            this.dgvTab3.AutoSizeColumnsMode = System.Windows.Forms.DataGridViewAutoSizeColumnsMode.Fill;
+            this.dgvTab3.BackgroundColor = System.Drawing.Color.White;
+            this.dgvTab3.ColumnHeadersHeightSizeMode = System.Windows.Forms.DataGridViewColumnHeadersHeightSizeMode.AutoSize;
+            this.dgvTab3.Columns.AddRange(new System.Windows.Forms.DataGridViewColumn[] {
+            this.colOrg3,
+            this.colCheck3,
+            this.colDate3});
+            this.dgvTab3.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.dgvTab3.Location = new System.Drawing.Point(3, 3);
+            this.dgvTab3.Name = "dgvTab3";
+            this.dgvTab3.RowHeadersVisible = false;
+            this.dgvTab3.Size = new System.Drawing.Size(513, 458);
+            this.dgvTab3.TabIndex = 0;
+            // 
+            // colOrg3
+            // 
+            this.colOrg3.HeaderText = "Організація";
+            this.colOrg3.Name = "colOrg3";
+            this.colOrg3.ReadOnly = true;
+            // 
+            // colCheck3
+            // 
+            this.colCheck3.HeaderText = "Вик.";
+            this.colCheck3.Name = "colCheck3";
+            // 
+            // colDate3
+            // 
+            this.colDate3.HeaderText = "Дата";
+            this.colDate3.Name = "colDate3";
+            this.colDate3.ReadOnly = true;
+            // 
+            // chkTaskSelectAll
+            // 
+            this.chkTaskSelectAll.AutoSize = true;
+            this.chkTaskSelectAll.Location = new System.Drawing.Point(900, 159);
+            this.chkTaskSelectAll.Name = "chkTaskSelectAll";
+            this.chkTaskSelectAll.Size = new System.Drawing.Size(89, 17);
+            this.chkTaskSelectAll.TabIndex = 31;
+            this.chkTaskSelectAll.Text = "Вибрати все";
+            this.chkTaskSelectAll.UseVisualStyleBackColor = true;
+            // 
+            // page
+            // 
+            this.page.Controls.Add(this.lvLog);
+            this.page.Location = new System.Drawing.Point(4, 22);
+            this.page.Name = "page";
+            this.page.Padding = new System.Windows.Forms.Padding(3);
+            this.page.Size = new System.Drawing.Size(519, 464);
+            this.page.TabIndex = 3;
+            this.page.Text = "Інформація";
+            this.page.UseVisualStyleBackColor = true;
+            // 
+            // lvFiles
+            // 
+            this.lvFiles.HideSelection = false;
+            this.lvFiles.Location = new System.Drawing.Point(25, 155);
+            this.lvFiles.Name = "lvFiles";
+            this.lvFiles.Size = new System.Drawing.Size(464, 490);
+            this.lvFiles.TabIndex = 3;
+            this.lvFiles.UseCompatibleStateImageBehavior = false;
             // 
             // Form1
             // 
@@ -355,7 +507,9 @@
             this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.ClientSize = new System.Drawing.Size(1227, 657);
-            this.Controls.Add(this.tabControl1);
+            this.Controls.Add(this.chkTaskSelectAll);
+            this.Controls.Add(this.tabControl2);
+            this.Controls.Add(this.lvFiles);
             this.Controls.Add(this.btnExtraOptions);
             this.Controls.Add(this.panelNavigation);
             this.Controls.Add(this.btnEditRules);
@@ -377,9 +531,14 @@
             this.panel1.ResumeLayout(false);
             this.panel1.PerformLayout();
             this.panelNavigation.ResumeLayout(false);
-            this.tabControl1.ResumeLayout(false);
-            this.tabPage1.ResumeLayout(false);
-            this.tabPage2.ResumeLayout(false);
+            this.tabControl2.ResumeLayout(false);
+            this.page711.ResumeLayout(false);
+            ((System.ComponentModel.ISupportInitialize)(this.dgvTab1)).EndInit();
+            this.page75tfd.ResumeLayout(false);
+            ((System.ComponentModel.ISupportInitialize)(this.dgvTab2)).EndInit();
+            this.pageOther.ResumeLayout(false);
+            ((System.ComponentModel.ISupportInitialize)(this.dgvTab3)).EndInit();
+            this.page.ResumeLayout(false);
             this.ResumeLayout(false);
             this.PerformLayout();
 
@@ -387,7 +546,6 @@
 
         #endregion
         private System.Windows.Forms.Button btnSelectFolder;
-        private System.Windows.Forms.ListView lvFiles;
         private System.Windows.Forms.ListView lvLog;
         private System.Windows.Forms.CheckBox cbArchiveSource;
         private System.Windows.Forms.ListView lvSourceFiles;
@@ -412,8 +570,26 @@
         private System.Windows.Forms.Button btnNavOpenSource;
         private System.Windows.Forms.Button btnNavOpenFile;
         private System.Windows.Forms.Button btnExtraOptions;
-        private System.Windows.Forms.TabControl tabControl1;
-        private System.Windows.Forms.TabPage tabPage1;
-        private System.Windows.Forms.TabPage tabPage2;
+
+        private System.Windows.Forms.TabControl tabControl2;
+        private System.Windows.Forms.TabPage page711;
+        private System.Windows.Forms.DataGridView dgvTab1;
+        private System.Windows.Forms.DataGridViewTextBoxColumn colOrg1;
+        private System.Windows.Forms.DataGridViewCheckBoxColumn colCheck1;
+
+        private System.Windows.Forms.TabPage page75tfd;
+        private System.Windows.Forms.DataGridView dgvTab2;
+        private System.Windows.Forms.DataGridViewTextBoxColumn colOrg2;
+        private System.Windows.Forms.DataGridViewCheckBoxColumn colCheck2;
+        private System.Windows.Forms.DataGridViewTextBoxColumn colDate2;
+
+        private System.Windows.Forms.TabPage pageOther;
+        private System.Windows.Forms.DataGridView dgvTab3;
+        private System.Windows.Forms.DataGridViewTextBoxColumn colOrg3;
+        private System.Windows.Forms.DataGridViewCheckBoxColumn colCheck3;
+        private System.Windows.Forms.DataGridViewTextBoxColumn colDate3; // 🚀 Оголошено колонку
+        private System.Windows.Forms.CheckBox chkTaskSelectAll;
+        private System.Windows.Forms.TabPage page;
+        private System.Windows.Forms.ListView lvFiles;
     }
 }

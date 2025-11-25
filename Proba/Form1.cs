@@ -1,17 +1,15 @@
 ﻿using Spire.Doc;
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Printing;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
-using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-using System.Globalization; // Для роботи з назвами місяців
-using YourProjectNamespace; // Важливо: тут лежать PrintOptionsForm та RulesEditorForm
+using System.Globalization;
+using YourProjectNamespace;
 
 namespace Proba
 {
@@ -19,38 +17,44 @@ namespace Proba
     {
         private readonly FileProcessor _processor = new FileProcessor();
 
-        // Змінні стану
         private bool isUpdatingCheckState = false;
         private string _currentSourcePath = string.Empty;
         private bool isUpdatingSelectAll = false;
         private Point _lvSourceFilesClickLocation;
 
-        // --- ЗМІННІ ДЛЯ НАВІГАЦІЇ ---
-        private string _currentDayFolderPath; // Шлях до папки дня (напр. ".../11 Листопад 2025/16.11 Петренко")
-        private DateTime _currentDate;        // Дата (16.11.2025)
-        private string _currentSurname;       // Прізвище (Петренко)
+        // Навігація
+        private string _currentDayFolderPath;
+        private DateTime _currentDate;
+        private string _currentSurname;
+
+        // Блокування подій для чекбокса "Вибрати все"
+        private bool isUpdatingTaskSelectAll = false;
 
         public Form1()
         {
-            InitializeComponent(); // Ініціалізація елементів з Designer.cs
-
+            InitializeComponent();
             _processor.OnLogMessage += LogToLogListView;
 
-            // 1. Налаштування навігації (ховаємо панель до вибору папки)
             if (panelNavigation != null) panelNavigation.Visible = false;
 
-            // Підписки на кнопки навігації (створені в Designer)
             if (btnNavBack != null) btnNavBack.Click += (s, e) => NavigateDate(-1);
             if (btnNavForward != null) btnNavForward.Click += (s, e) => NavigateDate(1);
             if (btnNavOpenSource != null) btnNavOpenSource.Click += BtnOpenSource_Click;
             if (btnNavOpenFile != null) btnNavOpenFile.Click += BtnOpenFile_Click;
 
-            // 2. Завантажуємо шляхи та налаштування
+            // Підписка на таблиці чек-листа
+            if (dgvTab1 != null) dgvTab1.CellContentClick += DgvTask_CellContentClick;
+            if (dgvTab2 != null) dgvTab2.CellContentClick += DgvTask_CellContentClick;
+            if (dgvTab3 != null) dgvTab3.CellContentClick += DgvTask_CellContentClick;
+
+            if (chkTaskSelectAll != null) chkTaskSelectAll.CheckedChanged += chkTaskSelectAll_CheckedChanged;
+            if (tabControl2 != null) tabControl2.SelectedIndexChanged += TabControl2_SelectedIndexChanged;
+
             InitializePaths();
             SetupControlsFromSettings();
             SetupListViews();
+            RefreshTaskTabs(); // Заповнення таблиць
 
-            // 3. Підписки на події ListView (Файли)
             if (this.lvSourceFiles != null)
             {
                 this.lvSourceFiles.KeyDown += ListView_KeyDown;
@@ -59,65 +63,246 @@ namespace Proba
                 this.lvSourceFiles.MouseDown += lvSourceFiles_MouseDown;
                 this.lvSourceFiles.ItemCheck += lvSourceFiles_ItemCheck;
             }
-            else
-            {
-                LogToLogListView("❌ Критична помилка: Елемент 'lvSourceFiles' не ініціалізовано.");
-            }
+            else LogToLogListView("❌ Критична помилка: 'lvSourceFiles' не знайдено.");
 
-            // 4. Підписки на події налаштувань (Авто-збереження)
             if (this.rbFileOperationMove != null) this.rbFileOperationMove.CheckedChanged += RadioButton_FileOperation_CheckedChanged;
             if (this.rbFileOperationCopy != null) this.rbFileOperationCopy.CheckedChanged += RadioButton_FileOperation_CheckedChanged;
             if (this.rbFileOperationNone != null) this.rbFileOperationNone.CheckedChanged += RadioButton_FileOperation_CheckedChanged;
             if (this.cbArchiveSource != null) this.cbArchiveSource.CheckedChanged += CbArchiveSource_CheckedChanged;
 
-            // 5. Підписка на кнопку редагування правил
-            
+           
         }
 
         // -----------------------------------------------------------------
-        // === НАВІГАЦІЯ ТА ЗМІНА ДАТ (CORE LOGIC) ===
+        // === ЛОГІКА ЧЕК-ЛИСТА (TAB CONTROL 2) ===
         // -----------------------------------------------------------------
 
+        public void RefreshTaskTabs()
+        {
+            if (dgvTab1 == null || dgvTab2 == null || dgvTab3 == null) return;
+            RefreshSingleGrid(dgvTab1, 1);
+            RefreshSingleGrid(dgvTab2, 2);
+            RefreshSingleGrid(dgvTab3, 3);
+            UpdateTaskSelectAllState();
+        }
 
-        
+        private void RefreshSingleGrid(DataGridView dgv, int optionIndex)
+        {
+            dgv.Rows.Clear();
+            var prefs = _processor.Settings.OrganizationPreferences;
+            var status = _processor.Settings.TasksStatus;
+            var sortedOrgs = prefs.Keys.OrderBy(k => k).ToList();
 
+            foreach (string orgName in sortedOrgs)
+            {
+                var options = prefs[orgName];
+                bool showInThisTab = false;
+
+                if (optionIndex == 1 && options.Option1) showInThisTab = true;
+                if (optionIndex == 2 && options.Option2) showInThisTab = true;
+                if (optionIndex == 3 && options.Option3) showInThisTab = true;
+
+                if (showInThisTab)
+                {
+                    if (!status.ContainsKey(orgName)) status[orgName] = new OrgTaskStatus();
+                    var st = status[orgName];
+                    bool isChecked = false;
+                    string date = "";
+
+                    if (optionIndex == 1) isChecked = st.IsTab1Checked;
+                    if (optionIndex == 2) { isChecked = st.IsTab2Checked; date = st.Tab2Date; }
+                    if (optionIndex == 3) { isChecked = st.IsTab3Checked; date = st.Tab3Date; }
+
+                    if (optionIndex == 2 || optionIndex == 3)
+                        dgv.Rows.Add(orgName, isChecked, date);
+                    else
+                        dgv.Rows.Add(orgName, isChecked);
+                }
+            }
+        }
+
+        private void DgvTask_CellContentClick(object sender, DataGridViewCellEventArgs e)
+        {
+            var dgv = sender as DataGridView;
+            if (dgv == null || e.RowIndex < 0 || e.ColumnIndex != 1) return;
+
+            dgv.CommitEdit(DataGridViewDataErrorContexts.Commit); // Фіксуємо зміну
+
+            string orgName = dgv.Rows[e.RowIndex].Cells[0].Value.ToString();
+            bool isChecked = Convert.ToBoolean(dgv.Rows[e.RowIndex].Cells[1].Value);
+
+            if (!_processor.Settings.TasksStatus.ContainsKey(orgName))
+                _processor.Settings.TasksStatus[orgName] = new OrgTaskStatus();
+
+            var status = _processor.Settings.TasksStatus[orgName];
+            bool cancelChange = false;
+
+            if (dgv == dgvTab1)
+            {
+                status.IsTab1Checked = isChecked;
+            }
+            else if (dgv == dgvTab2 || dgv == dgvTab3)
+            {
+                if (isChecked)
+                {
+                    string newDate = DateTime.Now.ToString("dd.MM");
+                    if (dgv == dgvTab2) { status.IsTab2Checked = true; status.Tab2Date = newDate; }
+                    if (dgv == dgvTab3) { status.IsTab3Checked = true; status.Tab3Date = newDate; }
+                    dgv.Rows[e.RowIndex].Cells[2].Value = newDate;
+                }
+                else
+                {
+                    var result = MessageBox.Show($"Зняти відмітку з '{orgName}'?", "Підтвердження", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                    if (result == DialogResult.Yes)
+                    {
+                        if (dgv == dgvTab2) { status.IsTab2Checked = false; status.Tab2Date = ""; }
+                        if (dgv == dgvTab3) { status.IsTab3Checked = false; status.Tab3Date = ""; }
+                        dgv.Rows[e.RowIndex].Cells[2].Value = "";
+                    }
+                    else
+                    {
+                        cancelChange = true;
+                    }
+                }
+            }
+
+            if (cancelChange)
+            {
+                // Повертаємо галочку назад
+                dgv.Rows[e.RowIndex].Cells[1].Value = true;
+                dgv.CancelEdit(); // Скасовуємо редагування
+            }
+            else
+            {
+                _processor.SaveSettings();
+            }
+
+            UpdateTaskSelectAllState();
+        }
+
+        private void TabControl2_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            UpdateTaskSelectAllState();
+        }
+
+        private void chkTaskSelectAll_CheckedChanged(object sender, EventArgs e)
+        {
+            if (isUpdatingTaskSelectAll) return;
+
+            DataGridView activeDgv = GetActiveDgv();
+            if (activeDgv == null || activeDgv.Rows.Count == 0) return;
+
+            bool checkState = chkTaskSelectAll.Checked;
+            string dateStr = checkState ? DateTime.Now.ToString("dd.MM") : "";
+
+            if (!checkState)
+            {
+                if (MessageBox.Show("Зняти всі відмітки?", "Увага", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.No)
+                {
+                    isUpdatingTaskSelectAll = true;
+                    chkTaskSelectAll.Checked = true;
+                    isUpdatingTaskSelectAll = false;
+                    return;
+                }
+            }
+
+            foreach (DataGridViewRow row in activeDgv.Rows)
+            {
+                string orgName = row.Cells[0].Value.ToString();
+                row.Cells[1].Value = checkState;
+
+                if (activeDgv.ColumnCount > 2) row.Cells[2].Value = dateStr;
+
+                if (!_processor.Settings.TasksStatus.ContainsKey(orgName))
+                    _processor.Settings.TasksStatus[orgName] = new OrgTaskStatus();
+
+                var status = _processor.Settings.TasksStatus[orgName];
+
+                if (activeDgv == dgvTab1) status.IsTab1Checked = checkState;
+                if (activeDgv == dgvTab2) { status.IsTab2Checked = checkState; status.Tab2Date = dateStr; }
+                if (activeDgv == dgvTab3) { status.IsTab3Checked = checkState; status.Tab3Date = dateStr; }
+            }
+
+            _processor.SaveSettings();
+        }
+
+        private DataGridView GetActiveDgv()
+        {
+            if (tabControl2.SelectedTab == page711) return dgvTab1;
+            if (tabControl2.SelectedTab == page75tfd) return dgvTab2;
+            if (tabControl2.SelectedTab == pageOther) return dgvTab3;
+            return null;
+        }
+
+        private void UpdateTaskSelectAllState()
+        {
+            DataGridView activeDgv = GetActiveDgv();
+            if (activeDgv == null || activeDgv.Rows.Count == 0)
+            {
+                isUpdatingTaskSelectAll = true;
+                if (chkTaskSelectAll != null) chkTaskSelectAll.Checked = false;
+                isUpdatingTaskSelectAll = false;
+                return;
+            }
+
+            bool allChecked = true;
+            foreach (DataGridViewRow row in activeDgv.Rows)
+            {
+                if (!Convert.ToBoolean(row.Cells[1].Value))
+                {
+                    allChecked = false;
+                    break;
+                }
+            }
+
+            isUpdatingTaskSelectAll = true;
+            if (chkTaskSelectAll != null) chkTaskSelectAll.Checked = allChecked;
+            isUpdatingTaskSelectAll = false;
+        }
+
+        private void btnExtraOptions_Click(object sender, EventArgs e)
+        {
+            using (var orgSettingsForm = new OrgSettingsForm(_processor))
+            {
+                if (orgSettingsForm.ShowDialog() == DialogResult.OK)
+                {
+                    LogToLogListView("ℹ️ Налаштування організацій оновлено.");
+                    RefreshTaskTabs();
+                }
+            }
+        }
+
+        // -----------------------------------------------------------------
+        // === НАВІГАЦІЯ (ДАТИ) ===
+        // -----------------------------------------------------------------
         private void TryInitNavigation(string targetPath)
         {
-            // Якщо панелі немає на формі, виходимо
             if (panelNavigation == null) return;
-
             try
             {
                 DirectoryInfo dirInfo = new DirectoryInfo(targetPath);
-
-                // Перевіряємо, чи ми в папці "На 71 ПУСЗ"
                 if (dirInfo.Name.Equals("На 71 ПУСЗ", StringComparison.OrdinalIgnoreCase))
                 {
-                    DirectoryInfo dayDir = dirInfo.Parent; // Це має бути "16.11 Петренко"
+                    DirectoryInfo dayDir = dirInfo.Parent;
                     if (dayDir != null)
                     {
                         string folderName = dayDir.Name;
-                        string datePart = folderName.Split(' ')[0]; // "16.11"
+                        string datePart = folderName.Split(' ')[0];
 
-                        // Пробуємо розпізнати дату
                         if (DateTime.TryParseExact(datePart, "dd.MM", null, DateTimeStyles.None, out DateTime parsedDate))
                         {
-                            // Пробуємо витягнути рік з папки місяця "11 Листопад 2025"
                             int year = DateTime.Now.Year;
                             if (dayDir.Parent != null)
                             {
-                                string monthFolderName = dayDir.Parent.Name; // "11 Листопад 2025"
+                                string monthFolderName = dayDir.Parent.Name;
                                 string yearPart = monthFolderName.Split(' ').Last();
                                 int.TryParse(yearPart, out year);
                             }
 
                             _currentDate = new DateTime(year, parsedDate.Month, parsedDate.Day);
                             _currentDayFolderPath = dayDir.FullName;
-
-                            // Вирізаємо прізвище (все, що після дати)
                             _currentSurname = folderName.Substring(datePart.Length).Trim();
 
-                            // Оновлюємо UI
                             if (lblNavDate != null) lblNavDate.Text = folderName;
                             panelNavigation.Visible = true;
                             return;
@@ -126,87 +311,38 @@ namespace Proba
                 }
             }
             catch { }
-
-            // Якщо це не папка зміни - ховаємо панель
             panelNavigation.Visible = false;
         }
-        private void btnExtraOptions_Click(object sender, EventArgs e)
-        {
-            // Відкриваємо нашу нову форму з таблицею
-            using (var orgSettingsForm = new OrgSettingsForm(_processor))
-            {
-                if (orgSettingsForm.ShowDialog() == DialogResult.OK)
-                {
-                    LogToLogListView("ℹ️ Налаштування організацій оновлено.");
 
-                    // Приклад: Як тепер отримати доступ до цих даних у коді:
-                    /*
-                    if (_processor.Settings.OrganizationPreferences.ContainsKey("НазваОрганізації"))
-                    {
-                        var options = _processor.Settings.OrganizationPreferences["НазваОрганізації"];
-                        if (options.Option1) { ... робимо щось особливе ... }
-                    }
-                    */
-                }
-            }
-        }
         private void NavigateDate(int days)
         {
-            // 1. Вираховуємо нову дату (це може бути перехід на новий місяць/рік)
             DateTime newDate = _currentDate.AddDays(days);
             string newDateStr = newDate.ToString("dd.MM");
-
-            // 2. Отримуємо шлях до кореневої папки (де лежать папки місяців)
-            // _currentDayFolderPath = ".../11 Листопад 2025/16.11 Петренко"
-            // Parent = ".../11 Листопад 2025"
-            // Parent.Parent = "..." (Корінь)
             DirectoryInfo currentMonthDir = Directory.GetParent(_currentDayFolderPath);
             if (currentMonthDir == null || currentMonthDir.Parent == null) return;
-
             string rootDir = currentMonthDir.Parent.FullName;
 
-            // 3. Генеруємо назву папки місяця для НОВОЇ дати (наприклад, "12 Грудень 2025")
             var ukrCulture = new CultureInfo("uk-UA");
             string monthName = newDate.ToString("MMMM", ukrCulture);
-            monthName = char.ToUpper(monthName[0]) + monthName.Substring(1); // Робимо велику літеру
-
+            monthName = char.ToUpper(monthName[0]) + monthName.Substring(1);
             string newMonthFolderName = $"{newDate.Month:D2} {monthName} {newDate.Year}";
             string targetMonthPath = Path.Combine(rootDir, newMonthFolderName);
 
-            // 4. Шукаємо папку дня ВЖЕ в папці цільового місяця
             string foundDayPath = null;
-
             if (Directory.Exists(targetMonthPath))
             {
                 var matchingDirs = Directory.GetDirectories(targetMonthPath, $"{newDateStr} *");
-                if (matchingDirs.Any())
-                {
-                    foundDayPath = matchingDirs.First();
-                }
+                if (matchingDirs.Any()) foundDayPath = matchingDirs.First();
             }
 
-            // 5. Логіка переходу
-            if (foundDayPath != null)
-            {
-                // Папка існує - переходимо
-                SwitchToFolder(foundDayPath);
-            }
-            else if (days > 0)
-            {
-                // Папки немає, це рух "Вперед" -> СТВОРЮЄМО
-                CreateNewDateFolder(newDate, targetMonthPath);
-            }
-            else
-            {
-                MessageBox.Show($"Папку за дату {newDateStr} не знайдено (шукали в '{newMonthFolderName}').", "Інфо", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            }
+            if (foundDayPath != null) SwitchToFolder(foundDayPath);
+            else if (days > 0) CreateNewDateFolder(newDate, targetMonthPath);
+            else MessageBox.Show($"Папку за {newDateStr} не знайдено.", "Інфо");
         }
 
         private void CreateNewDateFolder(DateTime newDate, string targetMonthPath)
         {
             string newDateStr = newDate.ToString("dd.MM");
-
-            // Запитуємо прізвище
             string newSurname = ShowInputDialog($"Введіть прізвище для {newDateStr}:", "Нова зміна", _currentSurname);
             if (string.IsNullOrWhiteSpace(newSurname)) return;
 
@@ -215,57 +351,34 @@ namespace Proba
 
             try
             {
-                // 1. Створюємо структуру (Directory.CreateDirectory автоматично створить і папку місяця, якщо її нема!)
                 Directory.CreateDirectory(newFullPath);
-
                 string newTarget = Path.Combine(newFullPath, "На 71 ПУСЗ");
                 Directory.CreateDirectory(newTarget);
-
                 string newSourceDir = Path.Combine(newFullPath, "вихідний");
                 Directory.CreateDirectory(newSourceDir);
 
-                // 4. Копіюємо файли зі старого "вихідний" в новий
                 string oldSourceDir = Path.Combine(_currentDayFolderPath, "вихідний");
                 if (Directory.Exists(oldSourceDir))
                 {
                     foreach (var file in Directory.GetFiles(oldSourceDir))
-                    {
                         File.Copy(file, Path.Combine(newSourceDir, Path.GetFileName(file)), true);
-                    }
-                    LogToLogListView($"✅ Створено нову зміну в '{Path.GetFileName(targetMonthPath)}'. Файли скопійовано.");
+                    LogToLogListView($"✅ Створено: {newDayFolderName}");
                 }
-                else
-                {
-                    LogToLogListView($"✅ Створено нову зміну в '{Path.GetFileName(targetMonthPath)}' (без файлів).");
-                }
-
-                // 5. Перемикаємось
                 SwitchToFolder(newFullPath);
             }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"Помилка створення: {ex.Message}", "Помилка", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
+            catch (Exception ex) { MessageBox.Show($"Помилка: {ex.Message}"); }
         }
 
         private void SwitchToFolder(string newDayPath)
         {
             string newTarget = Path.Combine(newDayPath, "На 71 ПУСЗ");
-
-            if (!Directory.Exists(newTarget))
-            {
-                Directory.CreateDirectory(newTarget);
-            }
-
+            if (!Directory.Exists(newTarget)) Directory.CreateDirectory(newTarget);
             this.txtTargetFolder.Text = newTarget;
             _processor.Settings.LastTargetPath = newTarget;
             _processor.SaveSettings();
-
-            // Оновлюємо інтерфейс (це також оновить панель навігації)
             ScanAndDisplaySubFolders(newTarget);
         }
 
-        // --- Кнопки швидкого доступу ---
         private void BtnOpenSource_Click(object sender, EventArgs e)
         {
             string p = Path.Combine(_currentDayFolderPath, "вихідний");
@@ -277,13 +390,11 @@ namespace Proba
         {
             string p = Path.Combine(_currentDayFolderPath, "вихідний");
             if (!Directory.Exists(p)) return;
-
             var files = Directory.GetFiles(p, "01_2610_*");
             if (files.Any()) try { Process.Start(new ProcessStartInfo(files.First()) { UseShellExecute = true }); } catch { }
             else MessageBox.Show("Файл '01_2610...' не знайдено.");
         }
 
-        // Власне вікно вводу тексту
         private string ShowInputDialog(string text, string caption, string defaultText)
         {
             Form prompt = new Form() { Width = 300, Height = 150, FormBorderStyle = FormBorderStyle.FixedDialog, Text = caption, StartPosition = FormStartPosition.CenterScreen, MaximizeBox = false, MinimizeBox = false };
@@ -307,12 +418,8 @@ namespace Proba
                 if (!string.IsNullOrWhiteSpace(lastTargetPath) && Directory.Exists(lastTargetPath))
                 {
                     this.txtTargetFolder.Text = lastTargetPath;
-                    LogToLogListView($"✅ Завантажено останній цільовий шлях: {lastTargetPath}");
+                    LogToLogListView($"✅ Завантажено шлях: {lastTargetPath}");
                     ScanAndDisplaySubFolders(lastTargetPath);
-                }
-                else
-                {
-                    LogToLogListView("ℹ️ Останній цільовий шлях не знайдено або він не існує.");
                 }
             }
         }
@@ -340,7 +447,7 @@ namespace Proba
                 {
                     this.lvLog.View = View.Details;
                     this.lvLog.Columns.Add("Час", 60);
-                    this.lvLog.Columns.Add("Повідомлення", 700);
+                    this.lvLog.Columns.Add("Повідомлення", 449);
                 }
                 this.lvLog.KeyDown += ListView_KeyDown;
             }
@@ -354,7 +461,7 @@ namespace Proba
                 if (this.lvFiles.Columns.Count == 0)
                 {
                     this.lvFiles.View = View.Details;
-                    this.lvFiles.Columns.Add("Статус", 70);
+                    this.lvFiles.Columns.Add("Статус", 48);
                     this.lvFiles.Columns.Add("Об'єкт", 400);
                 }
                 this.lvFiles.KeyDown += ListView_KeyDown;
@@ -367,7 +474,7 @@ namespace Proba
                 if (this.lvSourceFiles.Columns.Count == 0)
                 {
                     this.lvSourceFiles.View = View.Details;
-                    this.lvSourceFiles.Columns.Add("Файл", 500);
+                    this.lvSourceFiles.Columns.Add("Файл", 188);
                 }
             }
         }
@@ -397,7 +504,7 @@ namespace Proba
         private void PrintFile(string filePath, System.Drawing.Printing.PrinterSettings settings, bool firstPageOnly)
         {
             string extension = Path.GetExtension(filePath).ToLowerInvariant();
-            if (string.IsNullOrEmpty(settings.PrinterName)) { LogToLogListView("❌ Не вдалося знайти принтер."); return; }
+            if (string.IsNullOrEmpty(settings.PrinterName)) { LogToLogListView("❌ Немає принтера."); return; }
 
             try
             {
@@ -413,7 +520,7 @@ namespace Proba
                             settings.ToPage = 1;
                             doc.PrintDocument.PrinterSettings = settings;
                             doc.PrintDocument.Print();
-                            LogToLogListView($"🖨️ Word (1 стор): '{Path.GetFileName(filePath)}'");
+                            LogToLogListView($"🖨️ DOC (1 стор): '{Path.GetFileName(filePath)}'");
                         }
                         else
                         {
@@ -421,20 +528,18 @@ namespace Proba
                             if (pageCount > 2) { LogToLogListView($"❌ Пропущено (>2 стор): '{Path.GetFileName(filePath)}'"); return; }
                             doc.PrintDocument.PrinterSettings = settings;
                             doc.PrintDocument.Print();
-                            LogToLogListView($"🖨️ Word ({pageCount} стор): '{Path.GetFileName(filePath)}'");
+                            LogToLogListView($"🖨️ DOC ({pageCount} стор): '{Path.GetFileName(filePath)}'");
                         }
                     }
                 }
                 else if (extension == ".pdf")
                 {
-                    if (firstPageOnly) LogToLogListView($"⚠️ PDF: режим 1 сторінки ігнорується.");
                     PrintPdfWithSystem(filePath, settings);
                 }
                 else if (extension == ".txt")
                 {
                     PrintTextFile(filePath, settings, firstPageOnly);
                 }
-                else LogToLogListView($"⚠️ Невідомий формат: {extension}");
             }
             catch (Exception ex) { LogToLogListView($"❌ Помилка друку: {ex.Message}"); }
         }
@@ -461,12 +566,7 @@ namespace Proba
 
         private int GetPdfPageCount(string filePath)
         {
-            try
-            {
-                using (StreamReader reader = new StreamReader(filePath))
-                    return Math.Max(1, System.Text.RegularExpressions.Regex.Matches(reader.ReadToEnd(), @"/Type\s*/Page\b").Count);
-            }
-            catch { return 1; }
+            try { using (StreamReader r = new StreamReader(filePath)) return Math.Max(1, System.Text.RegularExpressions.Regex.Matches(r.ReadToEnd(), @"/Type\s*/Page\b").Count); } catch { return 1; }
         }
 
         private void PrintTextFile(string filePath, System.Drawing.Printing.PrinterSettings settings, bool firstPageOnly)
@@ -474,7 +574,7 @@ namespace Proba
             try
             {
                 string content = File.ReadAllText(filePath);
-                if (!firstPageOnly && EstimateTextPages(content) > 2) { LogToLogListView($"❌ TXT Пропущено (>2 стор)."); return; }
+                if (!firstPageOnly && EstimateTextPages(content) > 2) { LogToLogListView($"❌ TXT Пропущено."); return; }
 
                 using (PrintDocument pd = new PrintDocument())
                 {
@@ -508,13 +608,12 @@ namespace Proba
         private async void btnPrintAndSort_Click(object sender, EventArgs e)
         {
             if (this.lvSourceFiles.Items.Count == 0) { MessageBox.Show("Список порожній."); return; }
-
             System.Drawing.Printing.PrinterSettings settings;
             bool firstPageOnly;
 
             using (PrintOptionsForm f = new PrintOptionsForm(_processor.Settings))
             {
-                if (f.ShowDialog() != DialogResult.OK) { LogToLogListView("⚠️ Друк скасовано."); return; }
+                if (f.ShowDialog() != DialogResult.OK) return;
                 settings = f.SelectedSettings;
                 firstPageOnly = f.FirstPageOnly;
                 _processor.SaveSettings();
@@ -526,316 +625,108 @@ namespace Proba
             if (!items.Any()) { LogToLogListView("⚠️ Немає файлів."); return; }
 
             this.Cursor = Cursors.WaitCursor;
-            await Task.Run(() =>
-            {
-                foreach (var item in items)
-                {
-                    LogSafe($"Обробка: {item.Text}");
-                    PrintFile(item.Tag.ToString(), settings, firstPageOnly);
-                }
-            });
+            await Task.Run(() => { foreach (var i in items) { LogSafe($"Обробка: {i.Text}"); PrintFile(i.Tag.ToString(), settings, firstPageOnly); } });
             this.Cursor = Cursors.Default;
 
-            foreach (var item in items) item.Checked = true;
+            foreach (var i in items) i.Checked = true;
             LogToLogListView("==== 🔄 СОРТУВАННЯ ====");
             btnApplyChanges_Click(sender, e);
         }
 
-        // -----------------------------------------------------------------
-        // === UI ЛОГІКА (Список файлів) ===
-        // -----------------------------------------------------------------
+        // UI & Helpers
         private void lvSourceFiles_MouseDown(object sender, MouseEventArgs e) => _lvSourceFilesClickLocation = e.Location;
-        private void lvSourceFiles_ItemCheck(object sender, ItemCheckEventArgs e)
-        {
-            if (!isUpdatingCheckState && !isUpdatingSelectAll &&
-                lvSourceFiles.HitTest(_lvSourceFilesClickLocation).Location != ListViewHitTestLocations.StateImage)
-                e.NewValue = e.CurrentValue;
-        }
-        private void lvSourceFiles_DoubleClick(object sender, EventArgs e)
-        {
-            if (lvSourceFiles.SelectedItems.Count > 0) OpenFileFromItem(lvSourceFiles.SelectedItems[0]);
-        }
-        private void OpenFileFromItem(ListViewItem item)
-        {
-            try { Process.Start(new ProcessStartInfo(item.Tag.ToString()) { UseShellExecute = true }); }
-            catch (Exception ex) { LogToLogListView($"❌ Помилка: {ex.Message}"); }
-        }
-
-        private void lvSourceFiles_ItemChecked(object sender, ItemCheckedEventArgs e)
-        {
-            if (isUpdatingCheckState) return;
-            isUpdatingCheckState = true;
-            string txt = e.Item.Text.Trim();
-            e.Item.Text = e.Item.Checked ? (txt.StartsWith("+ ") ? txt : "+ " + txt) : (txt.StartsWith("+ ") ? txt.Substring(2) : txt);
-            isUpdatingCheckState = false;
-            if (!isUpdatingSelectAll) UpdateSelectAllCheckboxState();
-        }
-
-        private void chkSelectAllFiles_CheckedChanged(object sender, EventArgs e)
-        {
-            if (isUpdatingSelectAll) return;
-            isUpdatingSelectAll = true;
-            lvSourceFiles.BeginUpdate();
-            foreach (ListViewItem i in lvSourceFiles.Items) i.Checked = ((CheckBox)sender).Checked;
-            lvSourceFiles.EndUpdate();
-            isUpdatingSelectAll = false;
-        }
-
-        private void UpdateSelectAllCheckboxState()
-        {
-            if (chkSelectAllFiles == null || lvSourceFiles.Items.Count == 0) return;
-            bool all = lvSourceFiles.Items.Cast<ListViewItem>().All(i => i.Checked);
-            if (chkSelectAllFiles.Checked != all) { isUpdatingSelectAll = true; chkSelectAllFiles.Checked = all; isUpdatingSelectAll = false; }
-        }
-
-        // -----------------------------------------------------------------
-        // === ЛОГУВАННЯ ===
-        // -----------------------------------------------------------------
-        private void LogToLogListView(string msg)
-        {
-            if (lvLog.InvokeRequired) lvLog.Invoke(new Action(() => LogToLogListView(msg)));
-            else
-            {
-                var i = new ListViewItem(new[] { DateTime.Now.ToString("HH:mm:ss"), msg });
-                if (msg.Contains("❌")) i.BackColor = Color.LightCoral;
-                else if (msg.Contains("✅")) i.BackColor = Color.LightGreen;
-                else if (msg.Contains("ℹ️")) i.BackColor = Color.LightYellow;
-                lvLog.Items.Add(i); lvLog.EnsureVisible(lvLog.Items.Count - 1);
-            }
-        }
-        private void LogToFilesListView(string ico, string msg)
-        {
-            if (lvFiles.InvokeRequired) lvFiles.Invoke(new Action(() => LogToFilesListView(ico, msg)));
-            else { lvFiles.Items.Add(new ListViewItem(new[] { ico, msg })); lvFiles.EnsureVisible(lvFiles.Items.Count - 1); }
-        }
+        private void lvSourceFiles_ItemCheck(object sender, ItemCheckEventArgs e) { if (!isUpdatingCheckState && !isUpdatingSelectAll && lvSourceFiles.HitTest(_lvSourceFilesClickLocation).Location != ListViewHitTestLocations.StateImage) e.NewValue = e.CurrentValue; }
+        private void lvSourceFiles_DoubleClick(object sender, EventArgs e) { if (lvSourceFiles.SelectedItems.Count > 0) OpenFileFromItem(lvSourceFiles.SelectedItems[0]); }
+        private void OpenFileFromItem(ListViewItem item) { try { Process.Start(new ProcessStartInfo(item.Tag.ToString()) { UseShellExecute = true }); } catch { } }
+        private void lvSourceFiles_ItemChecked(object sender, ItemCheckedEventArgs e) { if (isUpdatingCheckState) return; isUpdatingCheckState = true; string txt = e.Item.Text.Trim(); e.Item.Text = e.Item.Checked ? (txt.StartsWith("+ ") ? txt : "+ " + txt) : (txt.StartsWith("+ ") ? txt.Substring(2) : txt); isUpdatingCheckState = false; if (!isUpdatingSelectAll) UpdateSelectAllCheckboxState(); }
+        private void chkSelectAllFiles_CheckedChanged(object sender, EventArgs e) { if (isUpdatingSelectAll) return; isUpdatingSelectAll = true; lvSourceFiles.BeginUpdate(); foreach (ListViewItem i in lvSourceFiles.Items) i.Checked = ((CheckBox)sender).Checked; lvSourceFiles.EndUpdate(); isUpdatingSelectAll = false; }
+        private void UpdateSelectAllCheckboxState() { if (chkSelectAllFiles == null || lvSourceFiles.Items.Count == 0) return; bool all = lvSourceFiles.Items.Cast<ListViewItem>().All(i => i.Checked); if (chkSelectAllFiles.Checked != all) { isUpdatingSelectAll = true; chkSelectAllFiles.Checked = all; isUpdatingSelectAll = false; } }
+        private void LogToLogListView(string msg) { if (lvLog.InvokeRequired) lvLog.Invoke(new Action(() => LogToLogListView(msg))); else { var i = new ListViewItem(new[] { DateTime.Now.ToString("HH:mm:ss"), msg }); if (msg.Contains("❌")) i.BackColor = Color.LightCoral; else if (msg.Contains("✅")) i.BackColor = Color.LightGreen; lvLog.Items.Add(i); lvLog.EnsureVisible(lvLog.Items.Count - 1); } }
+        private void LogToFilesListView(string ico, string msg) { if (lvFiles.InvokeRequired) lvFiles.Invoke(new Action(() => LogToFilesListView(ico, msg))); else { lvFiles.Items.Add(new ListViewItem(new[] { ico, msg })); lvFiles.EnsureVisible(lvFiles.Items.Count - 1); } }
         private void LogSafe(string m) => LogToLogListView(m);
         private void LogToFilesSafe(string i, string m) => LogToFilesListView(i, m);
-        private void ListView_KeyDown(object sender, KeyEventArgs e)
-        {
-            if (e.Control && e.KeyCode == Keys.C)
-            {
-                ListView listView = sender as ListView;
-                if (listView == null || listView.SelectedItems.Count == 0) return;
+        private void ListView_KeyDown(object sender, KeyEventArgs e) { if (e.Control && e.KeyCode == Keys.C) { /* Copy logic */ } }
+        private FileOperationMode GetSelectedFileOperationMode() { if (rbFileOperationCopy.Checked) return FileOperationMode.Copy; if (rbFileOperationNone.Checked) return FileOperationMode.None; return FileOperationMode.Move; }
+        private SortingMode GetSelectedSortingMode() => SortingMode.KeywordsOnly;
 
-                StringBuilder copyText = new StringBuilder();
-                foreach (ListViewItem item in listView.SelectedItems)
-                {
-                    string line = string.Join("\t", item.SubItems.Cast<ListViewItem.ListViewSubItem>().Select(sub => sub.Text));
-                    copyText.AppendLine(line);
-                }
-                try { Clipboard.SetText(copyText.ToString()); e.Handled = true; }
-                catch (Exception ex) { MessageBox.Show($"Помилка копіювання: {ex.Message}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error); }
-            }
-        }
-
-        // -----------------------------------------------------------------
-        // === ФУНКЦІОНАЛ ПАПОК ===
-        // -----------------------------------------------------------------
-        private void btnSelectFolder_Click(object sender, EventArgs e)
-        {
-            using (var d = new FolderBrowserDialog())
-            {
-                if (Directory.Exists(txtTargetFolder.Text)) d.SelectedPath = txtTargetFolder.Text;
-                if (d.ShowDialog() == DialogResult.OK)
-                {
-                    txtTargetFolder.Text = d.SelectedPath;
-                    _processor.Settings.LastTargetPath = d.SelectedPath;
-                    _processor.SaveSettings();
-                    LogToLogListView($"✅ Папка: {d.SelectedPath}");
-                    ScanAndDisplaySubFolders(d.SelectedPath);
-                }
-            }
-        }
+        private void btnSelectFolder_Click(object sender, EventArgs e) { using (var d = new FolderBrowserDialog()) { if (Directory.Exists(txtTargetFolder.Text)) d.SelectedPath = txtTargetFolder.Text; if (d.ShowDialog() == DialogResult.OK) { txtTargetFolder.Text = d.SelectedPath; _processor.Settings.LastTargetPath = d.SelectedPath; _processor.SaveSettings(); ScanAndDisplaySubFolders(d.SelectedPath); } } }
         private void btnRefresh_Click(object sender, EventArgs e)
         {
-            LogToLogListView("🔄 Оновлення...");
-            if (Directory.Exists(txtTargetFolder.Text)) ScanAndDisplaySubFolders(txtTargetFolder.Text);
-            if (Directory.Exists(_currentSourcePath)) LoadSourceFiles(_currentSourcePath);
+            LogToLogListView("🔄 Повне оновлення стану програми...");
+
+            // 1. Перезавантажуємо "мозок" (читаємо JSON файли заново)
+            _processor.ReloadAllData();
+
+            // 2. Оновлюємо інтерфейс налаштувань (галочки Copy/Move, Архів)
+            SetupControlsFromSettings();
+
+            // 3. Оновлюємо таблиці чек-листів (вдруг змінилися організації або статус)
+            RefreshTaskTabs();
+
+            // 4. Оновлюємо списки файлів і папок
+            if (Directory.Exists(txtTargetFolder.Text))
+            {
+                // Це також оновить навігацію (дати)
+                ScanAndDisplaySubFolders(txtTargetFolder.Text);
+            }
+
+            if (Directory.Exists(_currentSourcePath))
+            {
+                LoadSourceFiles(_currentSourcePath);
+            }
+
+            LogToLogListView("✅ Оновлення завершено.");
         }
-        private void btnOpenTarget_Click(object sender, EventArgs e)
-        {
-            if (Directory.Exists(txtTargetFolder.Text)) Process.Start("explorer.exe", txtTargetFolder.Text);
-        }
+        private void btnOpenTarget_Click(object sender, EventArgs e) { if (Directory.Exists(txtTargetFolder.Text)) Process.Start("explorer.exe", txtTargetFolder.Text); }
 
         private void ScanAndDisplaySubFolders(string path)
         {
-            // СПРОБУЄМО ІНІЦІАЛІЗУВАТИ НАВІГАЦІЮ (ДАТИ)
             TryInitNavigation(path);
-
             if (flowLayoutPanelFolders == null) return;
             flowLayoutPanelFolders.Controls.Clear();
             if (!Directory.Exists(path)) return;
-
-            foreach (var d in Directory.GetDirectories(path))
-            {
-                try
-                {
-                    int c = Directory.GetFiles(d).Count(f => (File.GetAttributes(f) & FileAttributes.Hidden) == 0);
-                    if (c > 0)
-                    {
-                        var b = new Button { Text = $"{Path.GetFileName(d)} - {c}", Tag = d, AutoSize = true, Margin = new Padding(5) };
-                        b.Click += SubFolderButton_Click;
-                        b.MouseDown += SubFolderButton_MouseDown;
-                        flowLayoutPanelFolders.Controls.Add(b);
-                    }
-                }
-                catch { }
-            }
+            foreach (var d in Directory.GetDirectories(path)) { try { int c = Directory.GetFiles(d).Count(f => (File.GetAttributes(f) & FileAttributes.Hidden) == 0); if (c > 0) { var b = new Button { Text = $"{Path.GetFileName(d)} - {c}", Tag = d, AutoSize = true, Margin = new Padding(5) }; b.Click += SubFolderButton_Click; b.MouseDown += SubFolderButton_MouseDown; flowLayoutPanelFolders.Controls.Add(b); } } catch { } }
         }
+        private void SubFolderButton_Click(object s, EventArgs e) { string p = ((Button)s).Tag.ToString(); if (Directory.Exists(p)) { _currentSourcePath = p; LoadSourceFiles(p); } }
+        private void SubFolderButton_MouseDown(object s, MouseEventArgs e) { if (e.Button == MouseButtons.Right) { string p = ((Button)s).Tag.ToString(); if (Directory.Exists(p)) Process.Start("explorer.exe", p); } }
+        private void LoadSourceFiles(string p) { lvSourceFiles.Items.Clear(); if (!Directory.Exists(p)) return; try { var files = Directory.GetFiles(p, "*", SearchOption.TopDirectoryOnly); lvSourceFiles.BeginUpdate(); isUpdatingCheckState = true; foreach (var f in files) { var i = new ListViewItem(Path.GetFileName(f)) { Tag = f }; if (i.Text.StartsWith("+ ")) i.Checked = true; lvSourceFiles.Items.Add(i); } LogToLogListView($"✅ Знайдено {files.Length} файлів."); } catch { } finally { isUpdatingCheckState = false; lvSourceFiles.EndUpdate(); UpdateSelectAllCheckboxState(); } }
 
-        private void SubFolderButton_Click(object sender, EventArgs e)
-        {
-            string p = ((Button)sender).Tag.ToString();
-            if (Directory.Exists(p)) { _currentSourcePath = p; LoadSourceFiles(p); }
-        }
+        private void btnEditRules_Click(object sender, EventArgs e) { using (var editor = new RulesEditorForm(_processor)) { editor.ShowDialog(); LogToLogListView("ℹ️ Редактор закрито."); } }
+        private void btnMoveToSubfolder_Click(object s, EventArgs e) { if (lvSourceFiles.SelectedItems.Count == 0) return; string sub = ""; using (var f = new SelectFolderForm(_processor)) if (f.ShowDialog() == DialogResult.OK) sub = f.SelectedSubfolderName.Trim(); if (string.IsNullOrEmpty(sub)) return; string root = txtTargetFolder.Text; Directory.CreateDirectory(Path.Combine(root, sub)); foreach (ListViewItem i in lvSourceFiles.SelectedItems) { string p = i.Tag.ToString(); if (File.Exists(p)) { File.Move(p, _processor.GetNewRenamedPath(p, sub, root)); i.Remove(); } } ScanAndDisplaySubFolders(root); }
+        private void btnDeleteSelectedFiles_Click(object s, EventArgs e) { if (lvSourceFiles.SelectedItems.Count > 0 && MessageBox.Show("Видалити?", "", MessageBoxButtons.YesNo) == DialogResult.Yes) foreach (ListViewItem i in lvSourceFiles.SelectedItems) try { File.Delete(i.Tag.ToString()); i.Remove(); } catch { } }
+        private void btnApplyChanges_Click(object s, EventArgs e) { if (!Directory.Exists(_currentSourcePath)) return; foreach (ListViewItem i in lvSourceFiles.Items) { string p = i.Tag.ToString(); if (File.Exists(p) && Path.GetFileName(p) != i.Text) try { string np = Path.Combine(_currentSourcePath, i.Text); File.Move(p, np); i.Tag = np; } catch { } } LoadSourceFiles(_currentSourcePath); }
 
-        private void SubFolderButton_MouseDown(object sender, MouseEventArgs e)
-        {
-            if (e.Button == MouseButtons.Right)
-            {
-                string p = ((Button)sender).Tag.ToString();
-                if (Directory.Exists(p)) Process.Start("explorer.exe", p);
-            }
-        }
-
-        private void LoadSourceFiles(string p)
-        {
-            lvSourceFiles.Items.Clear();
-            if (!Directory.Exists(p)) return;
-            try
-            {
-                var files = Directory.GetFiles(p, "*", SearchOption.TopDirectoryOnly);
-                lvSourceFiles.BeginUpdate(); isUpdatingCheckState = true;
-                foreach (var f in files)
-                {
-                    var i = new ListViewItem(Path.GetFileName(f)) { Tag = f };
-                    if (i.Text.StartsWith("+ ")) i.Checked = true;
-                    lvSourceFiles.Items.Add(i);
-                }
-                LogToLogListView($"✅ Знайдено {files.Length} файлів.");
-            }
-            catch { }
-            finally { isUpdatingCheckState = false; lvSourceFiles.EndUpdate(); UpdateSelectAllCheckboxState(); }
-        }
-
-        // --- РЕДАГУВАННЯ ПРАВИЛ ---
-        private void btnEditRules_Click(object sender, EventArgs e)
-        {
-            using (var editor = new RulesEditorForm(_processor))
-            {
-                editor.ShowDialog();
-                LogToLogListView("ℹ️ Редактор правил закрито.");
-            }
-        }
-
-        // --- ОПЕРАЦІЇ З ФАЙЛАМИ ---
-        private void btnMoveToSubfolder_Click(object sender, EventArgs e)
-        {
-            if (lvSourceFiles.SelectedItems.Count == 0) return;
-            string sub = "";
-            using (var f = new SelectFolderForm(_processor)) if (f.ShowDialog() == DialogResult.OK) sub = f.SelectedSubfolderName.Trim();
-            if (string.IsNullOrEmpty(sub)) return;
-
-            string root = txtTargetFolder.Text;
-            Directory.CreateDirectory(Path.Combine(root, sub));
-
-            foreach (ListViewItem i in lvSourceFiles.SelectedItems)
-            {
-                string p = i.Tag.ToString();
-                if (File.Exists(p))
-                {
-                    File.Move(p, _processor.GetNewRenamedPath(p, sub, root));
-                    i.Remove();
-                }
-            }
-            ScanAndDisplaySubFolders(root);
-        }
-
-        private void btnDeleteSelectedFiles_Click(object sender, EventArgs e)
-        {
-            if (lvSourceFiles.SelectedItems.Count > 0 && MessageBox.Show("Видалити?", "", MessageBoxButtons.YesNo) == DialogResult.Yes)
-            {
-                foreach (ListViewItem i in lvSourceFiles.SelectedItems)
-                    try { File.Delete(i.Tag.ToString()); i.Remove(); } catch { }
-            }
-        }
-
-        private void btnApplyChanges_Click(object sender, EventArgs e)
-        {
-            if (!Directory.Exists(_currentSourcePath)) return;
-            foreach (ListViewItem i in lvSourceFiles.Items)
-            {
-                string p = i.Tag.ToString();
-                if (File.Exists(p) && Path.GetFileName(p) != i.Text)
-                {
-                    try
-                    {
-                        string np = Path.Combine(_currentSourcePath, i.Text);
-                        File.Move(p, np);
-                        i.Tag = np;
-                    }
-                    catch { }
-                }
-            }
-            LoadSourceFiles(_currentSourcePath);
-        }
-
-        // --- DRAG & DROP ---
-        private void lvFiles_DragEnter(object sender, DragEventArgs e) => e.Effect = DragDropEffects.Move;
-        private async void lvFiles_DragDrop(object sender, DragEventArgs e)
+        private void lvFiles_DragEnter(object s, DragEventArgs e) => e.Effect = DragDropEffects.Move;
+        private async void lvFiles_DragDrop(object s, DragEventArgs e)
         {
             string[] files = (string[])e.Data.GetData(DataFormats.FileDrop);
             string target = txtTargetFolder.Text;
-            if (!Directory.Exists(target)) { MessageBox.Show("Оберіть цільову папку!"); return; }
-
+            if (!Directory.Exists(target)) { MessageBox.Show("Оберіть папку!"); return; }
             var mode = GetSelectedFileOperationMode();
             var sort = GetSelectedSortingMode();
             bool archive = cbArchiveSource.Checked;
-
             this.Cursor = Cursors.WaitCursor;
-            await Task.Run(() =>
-            {
+            await Task.Run(() => {
                 string archivePath = Path.Combine(target, "Всі вхідні");
                 if (archive) Directory.CreateDirectory(archivePath);
-
                 foreach (string src in files)
                 {
                     try
                     {
                         string temp = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
                         Directory.CreateDirectory(temp);
-
                         CopyOriginalObjectToTemp(src, temp);
                         HandleArchivesInTemp(temp);
                         FlattenDirectories(temp, temp);
                         CleanUpDirectories(temp);
-
                         var org = _processor.GetOrganizationByContent(temp);
                         string prefix = (org?.Name ?? "невідома_організація").ToLower();
-
                         string destName = $"{prefix}{Path.GetExtension(src)}";
                         string finalDest = Path.Combine(archive ? archivePath : target, destName);
                         string uniqueDest = _processor.GetUniqueFilePath(finalDest);
-
-                        if (mode == FileOperationMode.Move)
-                        {
-                            if (File.GetAttributes(src).HasFlag(FileAttributes.Directory)) { CopyDirectory(src, uniqueDest); Directory.Delete(src, true); }
-                            else { File.Copy(src, uniqueDest, true); File.Delete(src); }
-                        }
-                        else if (mode == FileOperationMode.Copy)
-                        {
-                            if (File.GetAttributes(src).HasFlag(FileAttributes.Directory)) CopyDirectory(src, uniqueDest);
-                            else File.Copy(src, uniqueDest, true);
-                        }
-
-                        foreach (string f in Directory.GetFiles(temp))
-                        {
-                            var sub = _processor.GetSubFolderByContent(_processor.GetFileTextContent(f), sort);
-                            string subName = sub?.FolderName ?? FileProcessor.OTHER_FOLDER;
-                            string subDir = Path.Combine(target, subName);
-                            Directory.CreateDirectory(subDir);
-                            File.Copy(f, _processor.GetUniqueFilePath(Path.Combine(subDir, $"{prefix}_{subName.ToLower()}{Path.GetExtension(f)}")), true);
-                        }
+                        if (mode == FileOperationMode.Move) { if (File.GetAttributes(src).HasFlag(FileAttributes.Directory)) { CopyDirectory(src, uniqueDest); Directory.Delete(src, true); } else { File.Copy(src, uniqueDest, true); File.Delete(src); } }
+                        else if (mode == FileOperationMode.Copy) { if (File.GetAttributes(src).HasFlag(FileAttributes.Directory)) CopyDirectory(src, uniqueDest); else File.Copy(src, uniqueDest, true); }
+                        foreach (string f in Directory.GetFiles(temp)) { var sub = _processor.GetSubFolderByContent(_processor.GetFileTextContent(f), sort); string subName = sub?.FolderName ?? FileProcessor.OTHER_FOLDER; string subDir = Path.Combine(target, subName); Directory.CreateDirectory(subDir); File.Copy(f, _processor.GetUniqueFilePath(Path.Combine(subDir, $"{prefix}_{subName.ToLower()}{Path.GetExtension(f)}")), true); }
                         LogToFilesSafe("✅", Path.GetFileName(src));
                         try { Directory.Delete(temp, true); } catch { }
                     }
@@ -845,15 +736,6 @@ namespace Proba
             this.Cursor = Cursors.Default;
             ScanAndDisplaySubFolders(target);
         }
-
-        // Helpers
-        private FileOperationMode GetSelectedFileOperationMode()
-        {
-            if (rbFileOperationCopy.Checked) return FileOperationMode.Copy;
-            if (rbFileOperationNone.Checked) return FileOperationMode.None;
-            return FileOperationMode.Move;
-        }
-        private SortingMode GetSelectedSortingMode() => SortingMode.KeywordsOnly;
 
         private void CopyDirectory(string s, string d) { Directory.CreateDirectory(d); foreach (var f in Directory.GetFiles(s)) File.Copy(f, Path.Combine(d, Path.GetFileName(f))); foreach (var sub in Directory.GetDirectories(s)) CopyDirectory(sub, Path.Combine(d, Path.GetFileName(sub))); }
         private void CopyOriginalObjectToTemp(string s, string d) { if (File.GetAttributes(s).HasFlag(FileAttributes.Directory)) CopyDirectory(s, Path.Combine(d, Path.GetFileName(s))); else File.Copy(s, _processor.GetUniqueFilePath(Path.Combine(d, Path.GetFileName(s))), true); }

@@ -313,6 +313,8 @@ namespace Proba
         {
             _processor.SaveSubFolderRules(_tempFolderRules);
             _processor.SaveOrganizationRules(_tempOrgRules);
+
+            _processor.CleanupMissingOrganizations(_tempOrgRules);
             MessageBox.Show("Правила збережено!", "Успіх", MessageBoxButtons.OK, MessageBoxIcon.Information);
             this.Close();
         }
