@@ -12,18 +12,8 @@ namespace Proba
     // -----------------------------------------------------------------
     // ПЕРЕРАХУВАННЯ (ENUMS)
     // -----------------------------------------------------------------
-
-    public enum FileOperationMode
-    {
-        None,
-        Copy,
-        Move
-    }
-
-    public enum SortingMode
-    {
-        KeywordsOnly,
-    }
+    public enum FileOperationMode { None, Copy, Move }
+    public enum SortingMode { KeywordsOnly }
 
     public delegate void LogEventHandler(string message);
 
@@ -71,10 +61,12 @@ namespace Proba
         }
     }
 
+    // -----------------------------------------------------------------
+    // === ОСНОВНИЙ КЛАС ЛОГІКИ ===
+    // -----------------------------------------------------------------
     public class FileProcessor
     {
         public event LogEventHandler OnLogMessage;
-
         public const string OTHER_FOLDER = "Інше";
 
         private const string SettingsFileName = "sorter_settings.json";
@@ -86,10 +78,7 @@ namespace Proba
 
         private bool _templatesLoaded = true;
 
-        public void Log(string message)
-        {
-            OnLogMessage?.Invoke(message);
-        }
+        public void Log(string message) => OnLogMessage?.Invoke(message);
 
         public FileProcessor()
         {
@@ -130,9 +119,21 @@ namespace Proba
                 string json = JsonConvert.SerializeObject(Settings, Formatting.Indented);
                 File.WriteAllText(_settingsFilePath, json);
             }
+            catch (Exception ex) { Log($"❌ Помилка збереження налаштувань: {ex.Message}"); }
+        }
+
+        public void ReloadAllData()
+        {
+            try
+            {
+                Settings = LoadSettings();
+                LoadConfiguration();
+                LoadOrganizationRules();
+                Log("🔄 Всі дані та налаштування перезавантажено.");
+            }
             catch (Exception ex)
             {
-                Log($"❌ Помилка збереження налаштувань: {ex.Message}");
+                Log($"❌ Помилка перезавантаження: {ex.Message}");
             }
         }
 
@@ -147,17 +148,17 @@ namespace Proba
         {
             try
             {
-                string jsonPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SubFolderRules.json");
-                if (File.Exists(jsonPath))
+                string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SubFolderRules.json");
+                if (File.Exists(path))
                 {
-                    _allSubFolderRules = JsonConvert.DeserializeObject<List<SubFolderRule>>(File.ReadAllText(jsonPath));
+                    _allSubFolderRules = JsonConvert.DeserializeObject<List<SubFolderRule>>(File.ReadAllText(path));
                     if (_allSubFolderRules == null) _allSubFolderRules = new List<SubFolderRule>();
                     Log($"✅ Завантажено {_allSubFolderRules.Count} правил підпапок.");
                 }
                 else
                 {
                     _allSubFolderRules = new List<SubFolderRule>();
-                    Log("❌ Файл 'SubFolderRules.json' не знайдено.");
+                    Log("❌ 'SubFolderRules.json' не знайдено.");
                 }
             }
             catch { _allSubFolderRules = new List<SubFolderRule>(); }
@@ -167,17 +168,17 @@ namespace Proba
         {
             try
             {
-                string jsonPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "OrganizationRules.json");
-                if (File.Exists(jsonPath))
+                string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "OrganizationRules.json");
+                if (File.Exists(path))
                 {
-                    _allOrganizationRules = JsonConvert.DeserializeObject<List<OrganizationRule>>(File.ReadAllText(jsonPath));
+                    _allOrganizationRules = JsonConvert.DeserializeObject<List<OrganizationRule>>(File.ReadAllText(path));
                     if (_allOrganizationRules == null) _allOrganizationRules = new List<OrganizationRule>();
                     Log($"✅ Завантажено {_allOrganizationRules.Count} правил організацій.");
                 }
                 else
                 {
                     _allOrganizationRules = new List<OrganizationRule>();
-                    Log("⚠️ Файл 'OrganizationRules.json' не знайдено.");
+                    Log("⚠️ 'OrganizationRules.json' не знайдено.");
                 }
             }
             catch { _allOrganizationRules = new List<OrganizationRule>(); }
@@ -189,8 +190,8 @@ namespace Proba
             try
             {
                 _allSubFolderRules = rules;
-                string jsonPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SubFolderRules.json");
-                File.WriteAllText(jsonPath, JsonConvert.SerializeObject(rules, Formatting.Indented));
+                string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SubFolderRules.json");
+                File.WriteAllText(path, JsonConvert.SerializeObject(rules, Formatting.Indented));
                 Log("✅ Правила підпапок оновлено.");
             }
             catch (Exception ex) { Log($"❌ Помилка збереження папок: {ex.Message}"); }
@@ -201,11 +202,28 @@ namespace Proba
             try
             {
                 _allOrganizationRules = rules;
-                string jsonPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "OrganizationRules.json");
-                File.WriteAllText(jsonPath, JsonConvert.SerializeObject(rules, Formatting.Indented));
+                string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "OrganizationRules.json");
+                File.WriteAllText(path, JsonConvert.SerializeObject(rules, Formatting.Indented));
                 Log("✅ Правила організацій оновлено.");
             }
             catch (Exception ex) { Log($"❌ Помилка збереження організацій: {ex.Message}"); }
+        }
+
+        public void CleanupMissingOrganizations(List<OrganizationRule> currentRules)
+        {
+            var validNames = new HashSet<string>(currentRules.Select(r => r.Name));
+
+            var prefsToRemove = Settings.OrganizationPreferences.Keys.Where(k => !validNames.Contains(k)).ToList();
+            foreach (var key in prefsToRemove) Settings.OrganizationPreferences.Remove(key);
+
+            var statusToRemove = Settings.TasksStatus.Keys.Where(k => !validNames.Contains(k)).ToList();
+            foreach (var key in statusToRemove) Settings.TasksStatus.Remove(key);
+
+            if (prefsToRemove.Any() || statusToRemove.Any())
+            {
+                SaveSettings();
+                Log($"🧹 Очищено даних для {prefsToRemove.Count + statusToRemove.Count} видалених.");
+            }
         }
 
         public List<SubFolderRule> GetSubFolderRulesCopy()
@@ -223,7 +241,7 @@ namespace Proba
         private void LoadTemplateSamples() => _templatesLoaded = true;
 
         // -----------------------------------------------------------------
-        // === ЛОГІКА ВИЗНАЧЕННЯ ОРГАНІЗАЦІЇ (ОНОВЛЕНО: Regex) ===
+        // === ЛОГІКА (REGEX ТА БАЛИ) ===
         // -----------------------------------------------------------------
         public OrganizationRule GetOrganizationByContent(string directoryPath)
         {
@@ -232,42 +250,29 @@ namespace Proba
 
             var files = Directory.GetFiles(directoryPath, "*.*", SearchOption.TopDirectoryOnly);
 
-            // ======================================================
-            // 1. ПРІОРИТЕТ: ШУКАЄМО У НАЗВАХ ФАЙЛІВ (Сувора відповідність)
-            // ======================================================
+            // 1. ПОШУК У НАЗВАХ ФАЙЛІВ (Regex для підрядка)
             foreach (var filePath in files)
             {
                 string fileName = Path.GetFileNameWithoutExtension(filePath).ToLowerInvariant();
-
                 foreach (var rule in _allOrganizationRules)
                 {
                     foreach (var keyword in rule.Keywords)
                     {
                         string kw = keyword.Trim().ToLowerInvariant();
-
-                        // 🚀 ЗМІНА: Використовуємо Regex для назви файлу, 
-                        // щоб 1231 знаходило у "_1231_", але не у "88123188"
-                        // \p{L} = будь-яка буква, \d = цифра
+                        // Шукаємо точне входження, але дозволяємо символи типу №, _ тощо
                         string pattern = $@"(?<![\d\p{{L}}]){Regex.Escape(kw)}(?![\d\p{{L}}])";
-
                         if (Regex.IsMatch(fileName, pattern))
                         {
-                            Log($"✅ Організація визначена за назвою файлу: '{Path.GetFileName(filePath)}' -> {rule.Name}");
+                            Log($"✅ Організація (назва): '{Path.GetFileName(filePath)}' -> {rule.Name}");
                             return rule;
                         }
                     }
                 }
             }
 
-            // ======================================================
-            // 2. ЧИТАЄМО ВМІСТ (Сувора відповідність)
-            // ======================================================
-
+            // 2. ПОШУК У ВМІСТІ
             var allFileContents = new StringBuilder();
-            foreach (var filePath in files)
-            {
-                allFileContents.Append(GetFileTextContent(filePath)).Append(" ");
-            }
+            foreach (var filePath in files) allFileContents.Append(GetFileTextContent(filePath)).Append(" ");
 
             string content = allFileContents.ToString().ToLowerInvariant();
             var scores = new Dictionary<OrganizationRule, int>();
@@ -277,42 +282,23 @@ namespace Proba
                 int currentScore = 0;
                 foreach (string keyword in rule.Keywords)
                 {
-                    string normalizedKeyword = keyword.Trim().ToLowerInvariant();
-
-                    // 🚀 ЗМІНА: Паттерн, що вимагає відсутності букв/цифр з боків
-                    // Дозволяє: пробіли, дужки, _, -, крапки тощо.
-                    string pattern = $@"(?<![\d\p{{L}}]){Regex.Escape(normalizedKeyword)}(?![\d\p{{L}}])";
-
+                    string kw = keyword.Trim().ToLowerInvariant();
+                    string pattern = $@"(?<![\d\p{{L}}]){Regex.Escape(kw)}(?![\d\p{{L}}])";
                     currentScore += Regex.Matches(content, pattern).Count;
                 }
                 scores[rule] = currentScore;
             }
 
-            // ======================================================
-            // 3. ПЕРЕВІРКА НА НЕОДНОЗНАЧНІСТЬ (> 1 бала)
-            // ======================================================
-            var highScorers = scores.Where(x => x.Value > 1).ToList();
-
-            if (highScorers.Count > 1)
-            {
-                Log($"⚠️ Увага: Виявлено неоднозначність! {highScorers.Count} організації набрали > 1 бала.");
-                foreach (var scorer in highScorers)
-                {
-                    Log($"   - {scorer.Key.Name}: {scorer.Value} балів");
-                }
-                Log("➡️ Файл буде переміщено в 'невідома_організація'.");
-                return null;
-            }
-
+            // 3. БЕРЕМО НАЙКРАЩОГО (Без перевірки на конфлікти)
             var bestMatch = scores.OrderByDescending(x => x.Value).FirstOrDefault();
 
             if (bestMatch.Value > 0)
             {
-                Log($"✅ Організація визначена за змістом: {bestMatch.Key.Name} (Бал: {bestMatch.Value})");
+                Log($"✅ Організація (зміст): {bestMatch.Key.Name} (Бал: {bestMatch.Value})");
                 return bestMatch.Key;
             }
 
-            Log("❌ Організацію не визначено (0 балів).");
+            Log("❌ Організацію не визначено.");
             return null;
         }
 
@@ -328,8 +314,8 @@ namespace Proba
                     if (subRule.ContentKeywords == null) continue;
                     foreach (string keyword in subRule.ContentKeywords)
                     {
-                        // Для папок теж використовуємо цей "розумний" пошук
                         string kw = keyword.Trim().ToLower();
+                        // Той самий Regex
                         string pattern = $@"(?<![\d\p{{L}}]){Regex.Escape(kw)}(?![\d\p{{L}}])";
 
                         if (Regex.IsMatch(normalizedContent, pattern))
@@ -346,61 +332,52 @@ namespace Proba
         public string GetFileTextContent(string filePath)
         {
             if (!File.Exists(filePath)) return string.Empty;
-            string extension = Path.GetExtension(filePath).ToLowerInvariant();
-
+            string ext = Path.GetExtension(filePath).ToLowerInvariant();
             try
             {
-                switch (extension)
+                switch (ext)
                 {
-                    case ".docx":
-                    case ".doc":
-                    case ".odt":
-                        return new Document(filePath).GetText();
-
+                    case ".docx": case ".doc": case ".odt": return new Document(filePath).GetText();
                     case ".xlsx":
                     case ".xls":
                     case ".csv":
-                        var workbook = new Aspose.Cells.Workbook(filePath);
-                        var excelText = new StringBuilder();
-                        foreach (Aspose.Cells.Worksheet sheet in workbook.Worksheets)
+                        var wb = new Aspose.Cells.Workbook(filePath);
+                        var sb = new StringBuilder();
+                        foreach (Aspose.Cells.Worksheet s in wb.Worksheets)
                         {
-                            if (sheet.Cells.MaxDataRow < 0) continue;
-                            for (int r = 0; r <= sheet.Cells.MaxDataRow; r++)
-                            {
-                                for (int c = 0; c <= sheet.Cells.MaxDataColumn; c++)
-                                    excelText.Append(sheet.Cells[r, c].DisplayStringValue).Append('\t');
-                                excelText.AppendLine();
-                            }
+                            if (s.Cells.MaxDataRow < 0) continue;
+                            for (int r = 0; r <= s.Cells.MaxDataRow; r++) { for (int c = 0; c <= s.Cells.MaxDataColumn; c++) sb.Append(s.Cells[r, c].DisplayStringValue).Append('\t'); sb.AppendLine(); }
                         }
-                        return excelText.ToString();
-
-                    case ".txt":
-                        return File.ReadAllText(filePath, Encoding.Default);
-
-                    default:
-                        return string.Empty;
+                        return sb.ToString();
+                    case ".txt": return File.ReadAllText(filePath, Encoding.Default);
+                    default: return string.Empty;
                 }
             }
-            catch (Exception ex)
-            {
-                Log($"❌ Помилка тексту '{Path.GetFileName(filePath)}': {ex.Message}");
-                return string.Empty;
-            }
+            catch { return string.Empty; }
         }
 
         public string GetUniqueFilePath(string filePath)
         {
-            if (!File.Exists(filePath) && !Directory.Exists(filePath)) return filePath;
             string dir = Path.GetDirectoryName(filePath);
-            string name = Path.GetFileNameWithoutExtension(filePath);
+            string nameNoExt = Path.GetFileNameWithoutExtension(filePath);
             string ext = Path.GetExtension(filePath);
+
+            bool Exists(string p)
+            {
+                string pPlus = Path.Combine(Path.GetDirectoryName(p), "+ " + Path.GetFileName(p));
+                return File.Exists(p) || Directory.Exists(p) || File.Exists(pPlus) || Directory.Exists(pPlus);
+            }
+
+            if (!Exists(filePath)) return filePath;
+
             int count = 1;
             string newPath;
             do
             {
-                newPath = Path.Combine(dir, $"{name} ({count}){ext}");
+                newPath = Path.Combine(dir, $"{nameNoExt} ({count}){ext}");
                 count++;
-            } while (File.Exists(newPath) || Directory.Exists(newPath));
+            } while (Exists(newPath));
+
             return newPath;
         }
 
@@ -414,66 +391,13 @@ namespace Proba
             return (idx > 0) ? name.Substring(0, idx).Trim() : name.Trim();
         }
 
-        public string GetNewRenamedPath(string originalPath, string newSubfolderName, string targetRootPath)
+        public string GetNewRenamedPath(string originalPath, string subFolder, string root)
         {
             string baseName = GetBaseNameWithoutOldSuffix(Path.GetFileName(originalPath));
-            string extension = Path.GetExtension(originalPath);
-            string newFileName = $"{baseName}_{newSubfolderName}{extension}";
-            return GetUniqueFilePath(Path.Combine(targetRootPath, newSubfolderName, newFileName));
+            string ext = Path.GetExtension(originalPath);
+            string newFileName = $"{baseName}_{subFolder}{ext}";
+            return GetUniqueFilePath(Path.Combine(root, subFolder, newFileName));
         }
-        public void CleanupMissingOrganizations(List<OrganizationRule> currentRules)
-        {
-            // Створюємо список актуальних назв організацій
-            var validNames = new HashSet<string>(currentRules.Select(r => r.Name));
-
-            // 1. Знаходимо ключі, яких більше немає в списку правил (для Preferences)
-            var prefsToRemove = Settings.OrganizationPreferences.Keys
-                                .Where(k => !validNames.Contains(k))
-                                .ToList();
-
-            // Видаляємо старі налаштування
-            foreach (var key in prefsToRemove)
-            {
-                Settings.OrganizationPreferences.Remove(key);
-            }
-
-            // 2. Знаходимо ключі, яких більше немає (для TasksStatus)
-            var statusToRemove = Settings.TasksStatus.Keys
-                                 .Where(k => !validNames.Contains(k))
-                                 .ToList();
-
-            // Видаляємо старі статуси (галочки в таблицях)
-            foreach (var key in statusToRemove)
-            {
-                Settings.TasksStatus.Remove(key);
-            }
-
-            // Зберігаємо чистий файл налаштувань
-            SaveSettings();
-            Log($"🧹 Очищено даних для {prefsToRemove.Count + statusToRemove.Count} видалених організацій.");
-        }
-
-        public void ReloadAllData()
-        {
-            try
-            {
-                // 1. Перечитуємо налаштування (галочки, шляхи)
-                Settings = LoadSettings();
-
-                // 2. Перечитуємо правила (SubFolderRules.json)
-                LoadConfiguration();
-
-                // 3. Перечитуємо організації (OrganizationRules.json)
-                LoadOrganizationRules();
-
-                Log("🔄 Всі дані та налаштування перезавантажено з файлів.");
-            }
-            catch (Exception ex)
-            {
-                Log($"❌ Помилка перезавантаження: {ex.Message}");
-            }
-        }
-
     }
 
     public class SubFolderRule { public string FolderName { get; set; } public List<string> ContentKeywords { get; set; } }

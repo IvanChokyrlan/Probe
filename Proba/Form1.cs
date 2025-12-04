@@ -70,12 +70,13 @@ namespace Proba
             if (this.rbFileOperationNone != null) this.rbFileOperationNone.CheckedChanged += RadioButton_FileOperation_CheckedChanged;
             if (this.cbArchiveSource != null) this.cbArchiveSource.CheckedChanged += CbArchiveSource_CheckedChanged;
 
-           
+
         }
 
         // -----------------------------------------------------------------
         // === ЛОГІКА ЧЕК-ЛИСТА (TAB CONTROL 2) ===
         // -----------------------------------------------------------------
+
 
         public void RefreshTaskTabs()
         {
@@ -649,7 +650,53 @@ namespace Proba
         private FileOperationMode GetSelectedFileOperationMode() { if (rbFileOperationCopy.Checked) return FileOperationMode.Copy; if (rbFileOperationNone.Checked) return FileOperationMode.None; return FileOperationMode.Move; }
         private SortingMode GetSelectedSortingMode() => SortingMode.KeywordsOnly;
 
-        private void btnSelectFolder_Click(object sender, EventArgs e) { using (var d = new FolderBrowserDialog()) { if (Directory.Exists(txtTargetFolder.Text)) d.SelectedPath = txtTargetFolder.Text; if (d.ShowDialog() == DialogResult.OK) { txtTargetFolder.Text = d.SelectedPath; _processor.Settings.LastTargetPath = d.SelectedPath; _processor.SaveSettings(); ScanAndDisplaySubFolders(d.SelectedPath); } } }
+        private void btnSelectFolder_Click(object sender, EventArgs e)
+        {
+            using (var d = new FolderBrowserDialog())
+            {
+                // Якщо поточна папка існує, відкриваємо діалог на ній
+                if (Directory.Exists(txtTargetFolder.Text))
+                    d.SelectedPath = txtTargetFolder.Text;
+
+                if (d.ShowDialog() == DialogResult.OK && !string.IsNullOrWhiteSpace(d.SelectedPath))
+                {
+                    string selectedPath = d.SelectedPath;
+
+                    // Отримуємо тільки назву папки (без повного шляху)
+                    string dirName = new DirectoryInfo(selectedPath).Name;
+
+                    // 🚀 ВАЛІДАЦІЯ: Перевіряємо правильність назви
+                    // 1. Це папка "На 71 ПУСЗ"
+                    // 2. АБО назва починається з дати (наприклад "16.11...")
+                    bool isValid = dirName.Equals("На 71 ПУСЗ", StringComparison.OrdinalIgnoreCase) ||
+                                   System.Text.RegularExpressions.Regex.IsMatch(dirName, @"^\d{2}\.\d{2}.*$");
+
+                    if (!isValid)
+                    {
+                        MessageBox.Show(
+                            "⚠️ Увага! Ви обрали папку з неправильним форматом.\n\n" +
+                            "Програма очікує папку зміни або цільову папку:\n" +
+                            "1. 📅 \"dd.MM Прізвище\" (напр. 16.11 Петренко)\n" +
+                            "2. 📂 \"На 71 ПУСЗ\"\n\n" +
+                            "Будь ласка, оберіть коректну папку.",
+                            "Помилка вибору папки",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Warning
+                        );
+
+                        return; // ⛔ Зупиняємо виконання, не зберігаємо цю папку
+                    }
+
+                    // Якщо все добре - зберігаємо
+                    txtTargetFolder.Text = selectedPath;
+                    _processor.Settings.LastTargetPath = selectedPath;
+                    _processor.SaveSettings();
+
+                    LogToLogListView($"✅ Обрано папку: {selectedPath}");
+                    ScanAndDisplaySubFolders(selectedPath);
+                }
+            }
+        }
         private void btnRefresh_Click(object sender, EventArgs e)
         {
             LogToLogListView("🔄 Повне оновлення стану програми...");
@@ -706,7 +753,8 @@ namespace Proba
             var sort = GetSelectedSortingMode();
             bool archive = cbArchiveSource.Checked;
             this.Cursor = Cursors.WaitCursor;
-            await Task.Run(() => {
+            await Task.Run(() =>
+            {
                 string archivePath = Path.Combine(target, "Всі вхідні");
                 if (archive) Directory.CreateDirectory(archivePath);
                 foreach (string src in files)
@@ -727,7 +775,7 @@ namespace Proba
                         if (mode == FileOperationMode.Move) { if (File.GetAttributes(src).HasFlag(FileAttributes.Directory)) { CopyDirectory(src, uniqueDest); Directory.Delete(src, true); } else { File.Copy(src, uniqueDest, true); File.Delete(src); } }
                         else if (mode == FileOperationMode.Copy) { if (File.GetAttributes(src).HasFlag(FileAttributes.Directory)) CopyDirectory(src, uniqueDest); else File.Copy(src, uniqueDest, true); }
                         foreach (string f in Directory.GetFiles(temp)) { var sub = _processor.GetSubFolderByContent(_processor.GetFileTextContent(f), sort); string subName = sub?.FolderName ?? FileProcessor.OTHER_FOLDER; string subDir = Path.Combine(target, subName); Directory.CreateDirectory(subDir); File.Copy(f, _processor.GetUniqueFilePath(Path.Combine(subDir, $"{prefix}_{subName.ToLower()}{Path.GetExtension(f)}")), true); }
-                        LogToFilesSafe("✅", Path.GetFileName(src));
+                        LogToFilesSafe("✅", $"{Path.GetFileName(src)}\t\t[{prefix}]");
                         try { Directory.Delete(temp, true); } catch { }
                     }
                     catch (Exception ex) { LogToFilesSafe("❌", ex.Message); }
